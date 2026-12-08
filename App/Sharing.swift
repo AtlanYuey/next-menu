@@ -85,8 +85,9 @@ struct ProximityShareAnchor: UIViewControllerRepresentable {
 
 @MainActor
 enum PosterRenderer {
-    static func image(for week: WeekMenu, showOriginal: Bool, scale: CGFloat) -> Image? {
-        let renderer = ImageRenderer(content: WeekPoster(week: week, showOriginal: showOriginal).environment(\.colorScheme, .light))
+    static func image(for week: WeekMenu, preferences: MenuPreferences, scale: CGFloat) -> Image? {
+        let poster = WeekPoster(week: week, showOriginal: preferences.showOriginal, meals: preferences.shownMeals, color: preferences.theme.color)
+        let renderer = ImageRenderer(content: poster.environment(\.colorScheme, .light))
         renderer.scale = max(2, scale)
         renderer.proposedSize = ProposedViewSize(width: 760, height: nil)
         guard let image = renderer.uiImage else { return nil }
@@ -97,7 +98,13 @@ enum PosterRenderer {
 struct WeekPoster: View {
     var week: WeekMenu
     var showOriginal: Bool
+    var meals: [MealKind]
+    var color: Color
     private let calendar = Calendar.menu()
+
+    private func served(_ day: DayMenu) -> [Meal] {
+        day.servedMeals.filter { meals.contains($0.kind) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -106,22 +113,22 @@ struct WeekPoster: View {
                 Spacer()
                 Text(week.rangeLabel(calendar)).font(.title2.weight(.semibold)).foregroundStyle(.secondary)
             }
-            ForEach(week.days.filter { !$0.servedMeals.isEmpty }) { day in
+            ForEach(week.days.filter { !served($0).isEmpty }) { day in
                 VStack(alignment: .leading, spacing: 10) {
                     Text(DayText.full(day.date, calendar: calendar))
                         .font(.title3.weight(.bold))
                     HStack(alignment: .top, spacing: 14) {
-                        ForEach(day.servedMeals) { meal in
+                        ForEach(served(day)) { meal in
                             VStack(alignment: .leading, spacing: 6) {
                                 Label(meal.kind.chinese, systemImage: meal.kind.symbol)
                                     .font(.headline)
-                                    .foregroundStyle(meal.kind.tint)
+                                    .foregroundStyle(color)
                                 CourseRows(meal: meal, showOriginal: showOriginal)
                                     .font(.subheadline)
                             }
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
-                            .background(meal.kind.tint.opacity(0.08), in: .rect(cornerRadius: 14))
+                            .background(color.opacity(0.08), in: .rect(cornerRadius: 14))
                         }
                     }
                 }

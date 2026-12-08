@@ -24,8 +24,17 @@ struct RootView: View {
             NextMealAccessory()
         }
         .sheet(item: $model.scanRequest) { request in
-            ScanView(initialImages: request.images)
+            ScanView(initialImages: request.images, source: request.source)
                 .interactiveDismissDisabled()
+        }
+        .sheet(isPresented: $model.addMenuShown, onDismiss: { model.performPendingAddAction() }) {
+            AddMenuSheet()
+        }
+        .sheet(item: $model.manualWeek) { week in
+            WeekEditorSheet(week: week, title: "手动录入")
+        }
+        .fileImporter(isPresented: $model.importingFile, allowedContentTypes: [.nextMenuArchive, .json, .image]) { result in
+            if case .success(let url) = result { model.open(url) }
         }
         .sheet(item: $model.pendingImport) { pending in
             ImportSheet(archive: pending.archive)
@@ -34,6 +43,7 @@ struct RootView: View {
             NoticeBanner()
         }
         .background(ProximityShareAnchor(file: ProximityShare.shared.file))
+        .tint(model.preferences.theme.color)
     }
 }
 
@@ -50,7 +60,7 @@ struct NextMealAccessory: View {
                 if let occurrence = moment.current ?? moment.next {
                     HStack(spacing: 8) {
                         Image(systemName: occurrence.meal.kind.symbol)
-                            .foregroundStyle(occurrence.meal.kind.tint)
+                            .foregroundStyle(.tint)
                         Text(moment.current != nil ? "现在 · \(occurrence.meal.kind.chinese)" : "\(DayText.relative(occurrence.day, to: context.date, calendar: model.calendar)) \(occurrence.meal.kind.chinese)")
                             .fontWeight(.semibold)
                         Text(occurrence.meal.compactLines.joined(separator: "、"))

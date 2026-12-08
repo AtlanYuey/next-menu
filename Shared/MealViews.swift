@@ -1,11 +1,20 @@
 import SwiftUI
 
-extension MealKind {
-    var tint: Color {
+extension ThemeColor {
+    var color: Color {
         switch self {
-        case .breakfast: Color(red: 0.95, green: 0.68, blue: 0.20)
-        case .lunch: Color(red: 0.96, green: 0.45, blue: 0.22)
-        case .dinner: Color(red: 0.36, green: 0.38, blue: 0.86)
+        case .teal: .teal
+        case .blue: .blue
+        case .indigo: .indigo
+        case .purple: .purple
+        case .pink: .pink
+        case .red: .red
+        case .orange: .orange
+        case .yellow: .yellow
+        case .green: .green
+        case .mint: .mint
+        case .brown: .brown
+        case .graphite: .gray
         }
     }
 }
@@ -62,7 +71,7 @@ struct CourseRows: View {
     }
 }
 
-/// "午餐 · 13:00" with the meal's symbol.
+/// "午餐 13:05" with the meal's symbol, on one line however narrow.
 struct MealTitle: View {
     var kind: MealKind
     var start: Date
@@ -71,11 +80,20 @@ struct MealTitle: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: kind.symbol)
-            if let prefix { Text(prefix) }
-            Text(kind.chinese)
+            Text([prefix, kind.chinese].compactMap { $0 }.joined(separator: " · "))
+                .layoutPriority(1)
             Text(start, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+}
+
+extension Date {
+    /// "13:05", 24-hour.
+    var clock: String {
+        formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
     }
 }

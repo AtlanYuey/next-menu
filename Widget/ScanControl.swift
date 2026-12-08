@@ -20,5 +20,7 @@ struct MenuWidgets: WidgetBundle {
     var body: some Widget {
         MealWidget()
         ScanControl()
+        MenuActivityWidget()
+        MealAlarmActivityWidget()
     }
 }

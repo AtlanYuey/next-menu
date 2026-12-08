@@ -22,20 +22,33 @@ struct SettingsView: View {
                 Text("按顺序尝试，前一个失败会自动换下一个。")
             }
 
-            Section("用餐时间") {
+            Section {
                 ForEach(MealKind.allCases) { kind in
                     NavigationLink {
                         MealWindowEditor(kind: kind)
                     } label: {
                         let window = model.preferences.window(kind)
                         LabeledContent {
-                            Text("\(window.start.description) · 显示 \(window.showFrom.description)–\(window.showUntil.description)")
+                            Text(mealSummary(window))
                                 .monospacedDigit()
                         } label: {
                             Label(kind.chinese, systemImage: kind.symbol)
                         }
                     }
                 }
+            } header: {
+                Text("用餐时间与提醒")
+            } footer: {
+                Text("每顿可以单独关掉，或者设定哪几天响闹钟、在锁屏上显示菜单。")
+            }
+
+            MealReminderSection()
+
+            Section {
+                ThemePicker(selection: preferenceBinding(\.theme))
+                Toggle("小组件背景用主题色", isOn: preferenceBinding(\.tintedWidgets))
+            } header: {
+                Text("外观")
             }
 
             Section {
@@ -141,6 +154,13 @@ struct SettingsView: View {
         }
     }
 
+    private func mealSummary(_ window: MealWindow) -> String {
+        guard window.shown else { return "已关闭" }
+        var text = "\(window.start.description) · \(window.showFrom.description)–\(window.showUntil.description)"
+        if window.alarm && window.ring { text += " · 闹钟" }
+        return text
+    }
+
     private func preferenceBinding<Value: Equatable>(_ keyPath: WritableKeyPath<MenuPreferences, Value>) -> Binding<Value> {
         Binding {
             model.preferences[keyPath: keyPath]
@@ -182,13 +202,36 @@ struct MealWindowEditor: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let window = model.preferences.window(kind)
         Form {
             Section {
-                DatePicker("开饭", selection: clockBinding(binding(\.start)), displayedComponents: .hourAndMinute)
-                DatePicker("开始显示", selection: clockBinding(binding(\.showFrom)), displayedComponents: .hourAndMinute)
-                DatePicker("停止显示", selection: clockBinding(binding(\.showUntil)), displayedComponents: .hourAndMinute)
+                Toggle("显示这一顿", isOn: binding(\.shown))
             } footer: {
-                Text("在“开始显示”到“停止显示”之间，小组件显示这顿的菜；之后自动切换。")
+                Text("关掉后，小组件、今天页和提醒里都不再出现\(kind.chinese)。")
+            }
+            if window.shown {
+                Section {
+                    DatePicker("准备（开饭）", selection: clockBinding(binding(\.start)), displayedComponents: .hourAndMinute)
+                    DatePicker("出发", selection: clockBinding(binding(\.depart)), displayedComponents: .hourAndMinute)
+                    DatePicker("开始显示", selection: clockBinding(binding(\.showFrom)), displayedComponents: .hourAndMinute)
+                    DatePicker("停止显示", selection: clockBinding(binding(\.showUntil)), displayedComponents: .hourAndMinute)
+                } header: {
+                    Text("时间")
+                } footer: {
+                    Text("在“开始显示”到“停止显示”之间，小组件和锁屏显示这顿的菜；之后自动切换。")
+                }
+                Section {
+                    Toggle("提醒", isOn: binding(\.alarm))
+                    if window.alarm {
+                        Toggle("准备时像闹钟一样响", isOn: binding(\.ring))
+                        Toggle("锁屏上显示菜单", isOn: binding(\.pin))
+                        WeekdayChips(selection: binding(\.alarmDays))
+                    }
+                } header: {
+                    Text("提醒")
+                } footer: {
+                    Text("闹钟在“准备”时响，按“出发时再响”会在出发时间再响一次。锁屏菜单从“开始显示”起出现，停止闹钟后留到“停止显示”。只在选中的日子提醒。")
+                }
             }
             Section {
                 Button("恢复默认") {
@@ -199,7 +242,7 @@ struct MealWindowEditor: View {
         .navigationTitle(kind.chinese)
     }
 
-    private func binding(_ keyPath: WritableKeyPath<MealWindow, ClockTime>) -> Binding<ClockTime> {
+    private func binding<Value: Equatable>(_ keyPath: WritableKeyPath<MealWindow, Value>) -> Binding<Value> {
         Binding {
             model.preferences.window(kind)[keyPath: keyPath]
         } set: { value in
@@ -208,6 +251,143 @@ struct MealWindowEditor: View {
                 window[keyPath: keyPath] = value
                 preferences.windows[kind] = window.sanitized()
             }
+        }
+    }
+}
+
+/// Seven toggles, Monday first.
+struct WeekdayChips: View {
+    @Binding var selection: Set<Weekday>
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Weekday.allCases, id: \.self) { day in
+                let on = selection.contains(day)
+                Button {
+                    if on { selection.remove(day) } else { selection.insert(day) }
+                } label: {
+                    Text(day.chinese.replacingOccurrences(of: "周", with: ""))
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .foregroundStyle(on ? Color.white : Color.primary)
+                        .background(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(day.chinese)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+struct ThemePicker: View {
+    @Binding var selection: ThemeColor
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 12) {
+            ForEach(ThemeColor.allCases) { theme in
+                Button {
+                    selection = theme
+                } label: {
+                    Circle()
+                        .fill(theme.color.gradient)
+                        .frame(width: 34, height: 34)
+                        .overlay {
+                            if theme == selection {
+                                Image(systemName: "checkmark")
+                                    .font(.footnote.weight(.bold))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .padding(3)
+                        .overlay(Circle().strokeBorder(theme == selection ? theme.color : .clear, lineWidth: 2))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(theme.chinese)
+                .accessibilityAddTraits(theme == selection ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 6)
+    }
+}
+
+/// Alarms, the Lock Screen menu and staying quiet away from home, on this device.
+struct MealReminderSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var locating = false
+    @State private var locationNote: String?
+    @State private var home = HomePlace.load()
+
+    var body: some View {
+        Section {
+            Toggle("在这台设备上响铃和显示", isOn: Binding {
+                model.device.mealRemindersOnThisDevice
+            } set: { on in
+                model.setMealReminders(on)
+            })
+            if model.device.mealRemindersOnThisDevice {
+                if model.alarmAccess == .denied {
+                    Button("闹钟权限被关闭了，去系统设置打开") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                }
+                Toggle("只在宿舍时提醒", isOn: Binding {
+                    model.device.onlyAtHome
+                } set: { on in
+                    model.setOnlyAtHome(on)
+                    if !on { home = nil }
+                })
+                if model.device.onlyAtHome {
+                    Button {
+                        Task { await setHome() }
+                    } label: {
+                        HStack {
+                            Label(home == nil ? "把现在的位置设为宿舍" : "重新设为现在的位置", systemImage: "location")
+                            Spacer()
+                            if locating { ProgressView() }
+                        }
+                    }
+                    .disabled(locating)
+                    LabeledContent("现在", value: model.away ? "不在宿舍，先不响" : "在宿舍")
+                    if let locationNote {
+                        Text(locationNote)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } header: {
+            Text("吃饭闹钟")
+        } footer: {
+            Text(footer)
+        }
+        .task {
+            if model.device.onlyAtHome, home != nil, !Presence.shared.canWatchInBackground {
+                locationNote = "定位权限不是“始终”，App 关着时判断不了是否在宿舍。"
+            }
+        }
+    }
+
+    private var footer: String {
+        var text = "用系统的闹钟功能提醒，静音模式和专注模式下也会响，不占“时钟”里的闹钟。"
+        if model.device.onlyAtHome {
+            text += "\n\n宿舍附近约 150 米算在宿舍。离开时系统会唤醒 App 取消闹钟，回来后再恢复；位置只存在这台设备上。不想给定位权限的话，也可以在“快捷指令”里建“到达/离开”自动化，运行“设置是否在宿舍”。"
+        }
+        return text
+    }
+
+    private func setHome() async {
+        locating = true
+        defer { locating = false }
+        do {
+            home = try await Presence.shared.setHomeHere()
+            locationNote = Presence.shared.canWatchInBackground
+                ? "已记下。离开宿舍后不会再响。"
+                : "已记下。但定位权限不是“始终”，App 关着时判断不了，可以在系统设置里改成“始终”。"
+            await model.refreshMealReminders()
+        } catch {
+            locationNote = error.localizedDescription
         }
     }
 }

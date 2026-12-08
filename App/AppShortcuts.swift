@@ -32,5 +32,9 @@ struct MenuShortcuts: AppShortcutsProvider {
             "\(.applicationName)这顿吃什么",
             "用\(.applicationName)看看吃什么",
         ], shortTitle: "这顿吃什么", systemImageName: "fork.knife")
+        AppShortcut(intent: SkipNextMealIntent(), phrases: [
+            "\(.applicationName)下一顿不去了",
+            "用\(.applicationName)跳过下一顿",
+        ], shortTitle: "下一顿不去了", systemImageName: "fork.knife.circle")
     }
 }

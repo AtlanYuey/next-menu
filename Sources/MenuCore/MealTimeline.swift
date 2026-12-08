@@ -5,6 +5,7 @@ struct MealOccurrence: Hashable, Sendable, Identifiable {
     var day: DayStamp
     var meal: Meal
     var start: Date
+    var depart: Date
     var showFrom: Date
     var showUntil: Date
 
@@ -31,13 +32,14 @@ struct MealTimeline: Sendable {
         // Newer edits of the same week win.
         for week in weeks.filter({ !$0.deleted && !$0.skipped }).sorted(by: { $0.updatedAt > $1.updatedAt }) {
             for day in week.days {
-                for meal in day.servedMeals {
+                for meal in day.servedMeals where preferences.isShown(meal.kind) {
                     let key = day.date.string + meal.kind.rawValue
                     guard seen.insert(key).inserted else { continue }
                     let window = preferences.window(meal.kind)
                     items.append(MealOccurrence(
                         day: day.date, meal: meal,
                         start: window.start.on(day.date, calendar),
+                        depart: window.depart.on(day.date, calendar),
                         showFrom: window.showFrom.on(day.date, calendar),
                         showUntil: window.showUntil.on(day.date, calendar)))
                 }

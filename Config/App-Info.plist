@@ -44,6 +44,14 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>用相机拍下食堂的周菜单。</string>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>到了吃饭时间像闹钟一样响，不用再占“时钟”里的闹钟。</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>记下宿舍的位置，不在宿舍附近时不响吃饭闹钟。位置只保存在这台设备上。</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>在后台判断你是否在宿舍附近：不在时不响吃饭闹钟。只用进出范围这一件事，位置只保存在这台设备上。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>连接你在局域网里自建的模型服务。</string>
 	<key>NSAppTransportSecurity</key>

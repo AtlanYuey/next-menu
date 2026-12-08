@@ -19,8 +19,10 @@
         { "path": "AppShortcuts.swift", "target-membership": [ "NextMenu/compile-sources" ] },
         { "path": "CloudSync.swift", "target-membership": [ "NextMenu/compile-sources" ] },
         { "path": "KeychainStore.swift", "target-membership": [ "NextMenu/compile-sources" ] },
+        { "path": "MealReminders.swift", "target-membership": [ "NextMenu/compile-sources" ] },
         { "path": "NagScheduler.swift", "target-membership": [ "NextMenu/compile-sources" ] },
         { "path": "NextMenuApp.swift", "target-membership": [ "NextMenu/compile-sources" ] },
+        { "path": "Presence.swift", "target-membership": [ "NextMenu/compile-sources" ] },
         { "path": "ProviderIcon.swift", "target-membership": [ "NextMenu/compile-sources" ] },
         { "path": "Recognition.swift", "target-membership": [ "NextMenu/compile-sources" ] },
         { "path": "RootView.swift", "target-membership": [ "NextMenu/compile-sources" ] },
@@ -51,6 +53,12 @@
       "path": "Shared",
       "children": [
         {
+          "path": "MealActivities.swift",
+          "target-membership": [
+            "NextMenu/compile-sources",
+            "NextMenuWidget/compile-sources",
+          ],
+        }, {
           "path": "MealViews.swift",
           "target-membership": [
             "NextMenu/compile-sources",
@@ -80,6 +88,12 @@
           "children": [
             {
               "path": "AIError.swift",
+              "target-membership": [
+                "NextMenu/compile-sources",
+                "NextMenuWidget/compile-sources",
+              ],
+            }, {
+              "path": "AlarmPlanner.swift",
               "target-membership": [
                 "NextMenu/compile-sources",
                 "NextMenuWidget/compile-sources",
@@ -152,6 +166,7 @@
       "kind": "group",
       "path": "Widget",
       "children": [
+        { "path": "MealActivityWidgets.swift", "target-membership": [ "NextMenuWidget/compile-sources" ] },
         { "path": "MealWidget.swift", "target-membership": [ "NextMenuWidget/compile-sources" ] },
         { "path": "MealWidgetView.swift", "target-membership": [ "NextMenuWidget/compile-sources" ] },
         { "path": "ScanControl.swift", "target-membership": [ "NextMenuWidget/compile-sources" ] },

@@ -5,11 +5,13 @@ import VisionKit
 /// Photograph or pick the menu, recognize it, then review before saving.
 struct ScanView: View {
     var initialImages: [UIImage]
+    var source: ScanSource = .camera
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var images: [UIImage] = []
     @State private var showScanner = false
+    @State private var showPhotos = false
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var run = RecognitionRun()
     @State private var result: WeekMenu?
@@ -42,6 +44,7 @@ struct ScanView: View {
             }
             .ignoresSafeArea()
         }
+        .photosPicker(isPresented: $showPhotos, selection: $pickerItems, maxSelectionCount: 6, matching: .images)
         .onChange(of: pickerItems) { _, items in
             guard !items.isEmpty else { return }
             Task {
@@ -67,10 +70,10 @@ struct ScanView: View {
             guard !didAppear else { return }
             didAppear = true
             images = initialImages
-            if images.isEmpty, scannerSupported {
-                showScanner = true
-            } else {
-                startIfReady()
+            switch source {
+            case .camera where scannerSupported: showScanner = true
+            case .photos: showPhotos = true
+            default: startIfReady()
             }
         }
         .onDisappear { run.cancel() }
@@ -256,5 +259,64 @@ struct DocumentScanner: UIViewControllerRepresentable {
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: any Error) {
             onCancel()
         }
+    }
+}
+
+/// Asks how the menu should come in, from the bottom of the screen.
+struct AddMenuSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                GlassEffectContainer(spacing: 12) {
+                    Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+                        GridRow {
+                            option(.camera, "拍照", "用相机扫描菜单", "camera.viewfinder")
+                            option(.photos, "从相册选", "已经拍好的照片", "photo.on.rectangle")
+                        }
+                        GridRow {
+                            option(.file, "导入文件", ".nextmenu 或图片", "square.and.arrow.down")
+                            option(.manual, "手动填写", "自己输入菜名", "square.and.pencil")
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding()
+            .navigationTitle("添加菜单")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消", systemImage: "xmark", role: .cancel) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.height(330)])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func option(_ action: AddMenuAction, _ title: String, _ detail: String, _ symbol: String) -> some View {
+        Button {
+            model.pendingAddAction = action
+            dismiss()
+        } label: {
+            VStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.title)
+                    .foregroundStyle(.tint)
+                Text(title).font(.headline)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 104)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
     }
 }

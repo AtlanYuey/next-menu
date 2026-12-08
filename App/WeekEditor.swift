@@ -144,7 +144,7 @@ struct MealEditor: View {
         HStack {
             Label(meal.kind.chinese, systemImage: meal.kind.symbol)
                 .font(.headline)
-                .foregroundStyle(meal.kind.tint)
+                .foregroundStyle(.tint)
             Spacer()
             Toggle("供应", isOn: $meal.served)
                 .labelsHidden()

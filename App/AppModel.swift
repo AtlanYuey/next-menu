@@ -12,15 +12,39 @@ struct DeviceSettings: Codable, Hashable {
     /// iPads usually sit at home; reminders default to the phone.
     var nagsOnThisDevice = true
     var askedForNotifications = false
+    /// Meal alarms and the Lock Screen menu, also phone-only by default.
+    var mealRemindersOnThisDevice = true
+    var askedForAlarms = false
+    /// Stay quiet while away from home (geofence or Shortcuts).
+    var onlyAtHome = false
 
     private static let key = "device.v1"
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case iCloudSync, keychainSync, nagsOnThisDevice, askedForNotifications, mealRemindersOnThisDevice, askedForAlarms, onlyAtHome
+    }
+
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        iCloudSync = (try? values.decode(Bool.self, forKey: .iCloudSync)) ?? true
+        keychainSync = (try? values.decode(Bool.self, forKey: .keychainSync)) ?? false
+        nagsOnThisDevice = (try? values.decode(Bool.self, forKey: .nagsOnThisDevice)) ?? true
+        askedForNotifications = (try? values.decode(Bool.self, forKey: .askedForNotifications)) ?? false
+        mealRemindersOnThisDevice = (try? values.decode(Bool.self, forKey: .mealRemindersOnThisDevice)) ?? nagsOnThisDevice
+        askedForAlarms = (try? values.decode(Bool.self, forKey: .askedForAlarms)) ?? false
+        onlyAtHome = (try? values.decode(Bool.self, forKey: .onlyAtHome)) ?? false
+    }
 
     @MainActor
     static func load() -> DeviceSettings {
         guard let data = UserDefaults.standard.data(forKey: key),
               let value = try? JSONDecoder().decode(DeviceSettings.self, from: data) else {
             var initial = DeviceSettings()
-            initial.nagsOnThisDevice = UIDevice.current.userInterfaceIdiom != .pad
+            let phone = UIDevice.current.userInterfaceIdiom != .pad
+            initial.nagsOnThisDevice = phone
+            initial.mealRemindersOnThisDevice = phone
             return initial
         }
         return value
@@ -54,12 +78,24 @@ final class AppModel {
 
     var tab: AppTab = .today
     var scanRequest: ScanRequest?
+    /// The sheet that asks how to add a menu.
+    var addMenuShown = false
+    /// What the person picked in that sheet; carried out once it has closed.
+    var pendingAddAction: AddMenuAction?
+    var importingFile = false
+    var manualWeek: WeekMenu?
     var pendingImport: PendingImport?
     var notice: String?
     var weekPath: [DayStamp] = []
+    /// Meals the user said they will miss.
+    private(set) var missedMeals: Set<String> = ReminderState.missed
+    private(set) var away = ReminderState.away
+    private(set) var alarmAccess: AlarmAccess = .notDetermined
 
     @ObservationIgnored private let cloud = CloudSync()
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var mealRun: Task<Void, Never>?
+    @ObservationIgnored private var planObserver: (any NSObjectProtocol)?
 
     var calendar: Calendar { .menu() }
 
@@ -82,11 +118,26 @@ final class AppModel {
             pullFromCloud()
         }
         if AppGroup.defaults.bool(forKey: ScanMenuIntent.pendingKey) { consumeScanIntent() }
-        if device.nagsOnThisDevice && !device.askedForNotifications {
+        planObserver = NotificationCenter.default.addObserver(forName: .mealPlanChanged, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                Task { await AppModel.shared.refreshMealReminders() }
+            }
+        }
+        Presence.shared.onChange = { [weak self] in
+            guard let self else { return }
+            Task { await self.refreshMealReminders() }
+        }
+        Task { await Presence.shared.start() }
+        let device = device
+        Task {
             // Reminders are the point of the app on the phone: ask once, up front.
-            Task { _ = await enableReminders() }
-        } else {
-            Task { await refreshReminders() }
+            if device.nagsOnThisDevice && !device.askedForNotifications {
+                _ = await enableReminders()
+            }
+            if device.mealRemindersOnThisDevice && !device.askedForAlarms {
+                _ = await enableMealAlarms()
+            }
+            await refreshReminders()
         }
     }
 
@@ -101,8 +152,23 @@ final class AppModel {
         requestScan()
     }
 
-    func requestScan(images: [UIImage] = []) {
-        scanRequest = ScanRequest(images: images)
+    func requestScan(images: [UIImage] = [], source: ScanSource = .camera) {
+        scanRequest = ScanRequest(images: images, source: images.isEmpty ? source : .given)
+    }
+
+    /// Runs the choice made in the add-menu sheet after it has gone away,
+    /// since one sheet cannot open while another is closing.
+    func performPendingAddAction() {
+        guard let action = pendingAddAction else { return }
+        pendingAddAction = nil
+        switch action {
+        case .camera: requestScan(source: .camera)
+        case .photos: requestScan(source: .photos)
+        case .file: importingFile = true
+        case .manual:
+            let week = RecognitionContext(now: Date(), calendar: calendar, imageCount: 0).suggestedWeek
+            manualWeek = library.week(week) ?? .template(week, calendar: calendar)
+        }
     }
 
     /// Background refresh: pick up iCloud changes, keep reminders and widgets current.
@@ -193,6 +259,96 @@ final class AppModel {
 
     func refreshReminders() async {
         await NagScheduler.reschedule(weeks: library.weeks, settings: preferences.nag, enabledOnDevice: device.nagsOnThisDevice)
+        await refreshMealReminders()
+    }
+
+    // MARK: Meal alarms and the Lock Screen menu
+
+    /// The meals to remind about, from now on.
+    func mealPlan(now: Date = Date()) -> [PlannedAlarm] {
+        let today = DayStamp(now, calendar: calendar)
+        let missed = MissedMeals.pruned(ReminderState.missed, today: today)
+        if missed != ReminderState.missed { ReminderState.missed = missed }
+        missedMeals = missed
+        away = ReminderState.away
+        guard device.mealRemindersOnThisDevice else { return [] }
+        return AlarmPlanner.plan(now: now, weeks: library.weeks, preferences: preferences, calendar: calendar,
+                                 missed: missed, away: device.onlyAtHome && away)
+    }
+
+    /// Sets alarms and Lock Screen menus to match the plan. Runs one at a time.
+    func refreshMealReminders() async {
+        let previous = mealRun
+        let run = Task { @MainActor in
+            await previous?.value
+            let now = Date()
+            let plan = mealPlan(now: now)
+            let theme = preferences.theme
+            alarmAccess = await MealReminders.access()
+            await MealReminders.syncAlarms(plan, theme: theme)
+            await MealReminders.syncActivities(plan, theme: theme, now: now)
+        }
+        mealRun = run
+        await run.value
+    }
+
+    func enableMealAlarms() async -> AlarmAccess {
+        device.askedForAlarms = true
+        alarmAccess = await MealReminders.requestAccess()
+        return alarmAccess
+    }
+
+    func setMealReminders(_ on: Bool) {
+        device.mealRemindersOnThisDevice = on
+        Task {
+            if on { _ = await enableMealAlarms() }
+            await refreshMealReminders()
+        }
+    }
+
+    func isMissed(_ occurrence: String) -> Bool { missedMeals.contains(occurrence) }
+
+    func skipMeal(_ occurrence: String) async {
+        await MealSkipping.skip(occurrence)
+        missedMeals = ReminderState.missed
+        await refreshMealReminders()
+    }
+
+    func restoreMeal(_ occurrence: String) async {
+        ReminderState.unmiss(occurrence)
+        MealReminders.forgetPinned(occurrence)
+        missedMeals = ReminderState.missed
+        await refreshMealReminders()
+    }
+
+    /// The next meal with a reminder that is still to come.
+    func nextRemindedMeal(now: Date = Date()) -> PlannedAlarm? {
+        mealPlan(now: now).first { $0.fireDate > now }
+    }
+
+    /// Would this meal be reminded about, were it not skipped?
+    func remindsAbout(_ occurrence: MealOccurrence) -> Bool {
+        guard device.mealRemindersOnThisDevice else { return false }
+        let window = preferences.window(occurrence.meal.kind)
+        return window.alarm && (window.ring || window.pin) && window.alarmDays.contains(occurrence.day.weekday(calendar))
+    }
+
+    func setAway(_ isAway: Bool) {
+        ReminderState.away = isAway
+        away = isAway
+        if !device.onlyAtHome { device.onlyAtHome = true }
+    }
+
+    func setOnlyAtHome(_ on: Bool) {
+        device.onlyAtHome = on
+        if !on {
+            Task {
+                await Presence.shared.forgetHome()
+                await refreshMealReminders()
+            }
+        } else {
+            Task { await refreshMealReminders() }
+        }
     }
 
     func enableReminders() async -> Bool {
@@ -346,4 +502,14 @@ final class AppModel {
 struct ScanRequest: Identifiable {
     let id = UUID()
     var images: [UIImage]
+    var source: ScanSource = .camera
+}
+
+/// Where a scan starts: the camera, the photo library, or images already given.
+enum ScanSource: Hashable {
+    case camera, photos, given
+}
+
+enum AddMenuAction: Hashable {
+    case camera, photos, file, manual
 }

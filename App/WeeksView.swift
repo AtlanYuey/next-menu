@@ -117,6 +117,11 @@ struct WeekDetailView: View {
         }
     }
 
+    /// Served meals the person has not switched off.
+    private func shownMeals(_ day: DayMenu) -> [Meal] {
+        day.servedMeals.filter { model.preferences.isShown($0.kind) }
+    }
+
     private func content(_ week: WeekMenu) -> some View {
         List {
             if week.skipped {
@@ -125,19 +130,19 @@ struct WeekDetailView: View {
                     Button("恢复提醒") { model.unskip(week.weekStart) }
                 }
             }
-            ForEach(week.days.filter { !$0.servedMeals.isEmpty }) { day in
+            ForEach(week.days.filter { !shownMeals($0).isEmpty }) { day in
                 Section(DayText.full(day.date, calendar: model.calendar)) {
-                    ForEach(day.servedMeals) { meal in
+                    ForEach(shownMeals(day)) { meal in
                         VStack(alignment: .leading, spacing: 6) {
                             Label(meal.kind.chinese, systemImage: meal.kind.symbol)
                                 .font(.headline)
-                                .foregroundStyle(meal.kind.tint)
+                                .foregroundStyle(.tint)
                             CourseRows(meal: meal, showOriginal: model.preferences.showOriginal)
                                 .font(.subheadline)
                         }
                         .padding(.vertical, 4)
                     }
-                    let closed = day.meals.filter { !$0.served }
+                    let closed = day.meals.filter { !$0.served && model.preferences.isShown($0.kind) }
                     if !closed.isEmpty {
                         Text("不供应：" + closed.map(\.kind.chinese).joined(separator: "、"))
                             .font(.caption)
@@ -191,7 +196,7 @@ struct WeekDetailView: View {
         }
         .proximityShare(ArchiveFile(archive: model.archive(for: [week]), name: "菜单 \(week.weekStart.string)"))
         .task(id: week.updatedAt) {
-            poster = PosterRenderer.image(for: week, showOriginal: model.preferences.showOriginal, scale: displayScale)
+            poster = PosterRenderer.image(for: week, preferences: model.preferences, scale: displayScale)
         }
     }
 }

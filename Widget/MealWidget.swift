@@ -37,6 +37,8 @@ struct MealEntry: TimelineEntry, Sendable {
     var showOriginal: Bool
     var hasMenus: Bool
     var days: [DaySlice]
+    var theme: ThemeColor = .teal
+    var tinted: Bool = true
 
     /// What the widget shows now, if anything.
     var shown: (occurrence: MealOccurrence, isCurrent: Bool)? {
@@ -54,7 +56,7 @@ struct MealEntry: TimelineEntry, Sendable {
             Course(kind: .dessert, dishes: [Dish(original: "Yogur", chinese: "酸奶"), Dish(original: "Fruta", chinese: "水果")]),
         ])
         let window = MealWindow.defaults(.lunch)
-        let occurrence = MealOccurrence(day: today, meal: meal, start: window.start.on(today, calendar),
+        let occurrence = MealOccurrence(day: today, meal: meal, start: window.start.on(today, calendar), depart: window.depart.on(today, calendar),
                                         showFrom: window.showFrom.on(today, calendar), showUntil: window.showUntil.on(today, calendar))
         return MealEntry(date: Date(), current: occurrence, next: nil, outside: .nextMeal, showOriginal: false,
                          hasMenus: true, days: [DaySlice(day: today, meals: [occurrence])])
@@ -98,7 +100,8 @@ struct MealProvider: AppIntentTimelineProvider {
                 }.filter { !$0.meals.isEmpty }
             }
             return MealEntry(date: date, current: moment.current, next: moment.next, outside: outside,
-                             showOriginal: preferences.showOriginal, hasMenus: !timeline.occurrences.isEmpty, days: slices)
+                             showOriginal: preferences.showOriginal, hasMenus: !timeline.occurrences.isEmpty, days: slices,
+                             theme: preferences.theme, tinted: preferences.tintedWidgets)
         }
     }
 }

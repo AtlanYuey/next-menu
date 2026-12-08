@@ -22,27 +22,6 @@ jobs:
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
-      - name: SDK notes
-        continue-on-error: true
-        run: |
-          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          iface() { find "$SDK/System/Library/Frameworks/$1.framework" -name '*.swiftinterface' 2>/dev/null | grep arm64e-apple-ios | head -1; }
-          {
-            echo "=== AlarmKit"; f=$(iface AlarmKit); echo "$f"; grep -vE '^\s*$|^//|@_alwaysEmitIntoClient|^import' "$f"
-            echo "=== ActivityKit"; f=$(iface ActivityKit); grep -nE 'func request|func end|func update|struct ActivityContent|staleDate|relevanceScore|DismissalPolicy|static func after|immediate|areActivitiesEnabled|ActivityAuthorizationInfo|alertConfiguration|style:|start:|scheduled|public var activities' "$f" | head -120
-            echo "=== AppIntents"; f=$(iface AppIntents); grep -nE 'LiveActivityIntent|SystemIntent' "$f" | head -20
-            echo "=== WidgetKit"; f=$(iface WidgetKit); grep -nE 'ActivityConfiguration|supplementalActivityFamilies|ActivityFamily|activityFamily|DynamicIsland|keylineTint|activityBackgroundTint' "$f" | head -60
-            echo "=== CoreLocation"; f=$(iface CoreLocation); grep -nE 'CLMonitor|CircularGeographicCondition|CLServiceSession|func add\(|func remove\(|var events|CLMonitoringRecord|requestAlwaysAuthorization' "$f" | head -80
-          } > sdk-notes.txt 2>&1
-          wc -l sdk-notes.txt
-
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: sdk-notes
-          path: sdk-notes.txt
-          retention-days: 3
-
       - name: Core tests
         run: swift test
 

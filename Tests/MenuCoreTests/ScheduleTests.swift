@@ -71,19 +71,20 @@ func sampleWeek(_ monday: String = "2026-12-07", updatedAt: Date = Date(timeInte
         let moment = timeline.moment(at: at("2026-12-08", 12, 45))
         #expect(moment.current?.meal.kind == .lunch)
         #expect(moment.current?.day == day("2026-12-08"))
-        #expect(moment.current?.start == at("2026-12-08", 13))
+        #expect(moment.current?.start == at("2026-12-08", 13, 5))
+        #expect(moment.current?.depart == at("2026-12-08", 13, 8))
     }
 
     @Test func betweenWindowsPointsToNextMeal() {
         let moment = timeline.moment(at: at("2026-12-08", 14, 30))
         #expect(moment.current == nil)
         #expect(moment.next?.meal.kind == .dinner)
-        #expect(moment.next?.start == at("2026-12-08", 19, 5))
+        #expect(moment.next?.start == at("2026-12-08", 19, 8))
     }
 
     @Test func dinnerWindowEnds() {
-        #expect(timeline.moment(at: at("2026-12-08", 20, 29)).current?.meal.kind == .dinner)
-        let after = timeline.moment(at: at("2026-12-08", 20, 30))
+        #expect(timeline.moment(at: at("2026-12-08", 20, 9)).current?.meal.kind == .dinner)
+        let after = timeline.moment(at: at("2026-12-08", 20, 10))
         #expect(after.current == nil)
         #expect(after.next?.day == day("2026-12-09"))
         #expect(after.next?.meal.kind == .lunch)
@@ -104,7 +105,7 @@ func sampleWeek(_ monday: String = "2026-12-07", updatedAt: Date = Date(timeInte
         #expect(dates.contains(at("2026-12-08", 12, 30)))
         #expect(dates.contains(at("2026-12-08", 14)))
         #expect(dates.contains(at("2026-12-08", 18, 30)))
-        #expect(dates.contains(at("2026-12-08", 20, 30)))
+        #expect(dates.contains(at("2026-12-08", 20, 10)))
         #expect(dates.contains(at("2026-12-09", 0)))
         #expect(dates == dates.sorted())
     }
@@ -119,7 +120,7 @@ func sampleWeek(_ monday: String = "2026-12-07", updatedAt: Date = Date(timeInte
 
     @Test func customWindowsApply() {
         var preferences = MenuPreferences()
-        preferences.windows[.lunch] = MealWindow(start: ClockTime(13, 30), showFrom: ClockTime(13), showUntil: ClockTime(15))
+        preferences.windows[.lunch] = MealWindow(start: ClockTime(13, 30), depart: ClockTime(13, 35), showFrom: ClockTime(13), showUntil: ClockTime(15))
         let custom = MealTimeline(weeks: [sampleWeek()], preferences: preferences, calendar: madrid)
         #expect(custom.moment(at: at("2026-12-08", 12, 45)).current == nil)
         #expect(custom.moment(at: at("2026-12-08", 14, 30)).current?.meal.kind == .lunch)
@@ -129,6 +130,115 @@ func sampleWeek(_ monday: String = "2026-12-07", updatedAt: Date = Date(timeInte
         var skipped = sampleWeek()
         skipped.skipped = true
         #expect(MealTimeline(weeks: [skipped], preferences: MenuPreferences(), calendar: madrid).occurrences.isEmpty)
+    }
+    @Test func hiddenMealsAreLeftOut() {
+        var preferences = MenuPreferences()
+        preferences.windows[.dinner]?.shown = false
+        let lunchOnly = MealTimeline(weeks: [sampleWeek()], preferences: preferences, calendar: madrid)
+        #expect(lunchOnly.meals(on: day("2026-12-08")).map(\.meal.kind) == [.lunch])
+        // Breakfast is off unless switched on.
+        #expect(MenuPreferences().shownMeals == [.lunch, .dinner])
+    }
+}
+
+@Suite struct PreferenceTests {
+    @Test func firstVersionDefaultsAreUpdated() throws {
+        let old = #"{"windows": {"lunch": {"start": {"hour": 13, "minute": 0}, "showFrom": {"hour": 12, "minute": 30}, "showUntil": {"hour": 14, "minute": 0}}, "dinner": {"start": {"hour": 19, "minute": 30}, "showFrom": {"hour": 19, "minute": 0}, "showUntil": {"hour": 21, "minute": 0}}, "breakfast": {"start": {"hour": 8, "minute": 0}, "showFrom": {"hour": 7, "minute": 30}, "showUntil": {"hour": 9, "minute": 30}}}, "showOriginal": true}"#
+        let preferences = try JSONDecoder().decode(MenuPreferences.self, from: Data(old.utf8))
+        #expect(preferences.window(.lunch) == MealWindow.defaults(.lunch))
+        #expect(!preferences.isShown(.breakfast))
+        // A time the user changed is kept, and the new switches take their defaults.
+        let dinner = preferences.window(.dinner)
+        #expect(dinner.start == ClockTime(19, 30))
+        #expect(dinner.depart == ClockTime(19, 33))
+        #expect(dinner.alarm && dinner.shown)
+        #expect(preferences.showOriginal)
+        #expect(preferences.theme == .teal)
+        // Once saved in the new format, choices stay as they are.
+        var changed = preferences
+        changed.windows[.breakfast]?.shown = true
+        changed.windows[.lunch]?.alarm = false
+        let again = try JSONDecoder().decode(MenuPreferences.self, from: JSONEncoder().encode(changed))
+        #expect(again.isShown(.breakfast))
+        #expect(!again.window(.lunch).alarm)
+    }
+}
+
+@Suite struct AlarmTests {
+    let preferences = MenuPreferences()
+
+    @Test func ringsForServedMealsAhead() {
+        let alarms = AlarmPlanner.plan(now: at("2026-12-08", 14, 5), weeks: [sampleWeek()], preferences: preferences, calendar: madrid, days: 4)
+        // Tuesday to Friday: Tuesday lunch is over and Friday has no dinner.
+        #expect(alarms.first?.fireDate == at("2026-12-08", 19, 8))
+        #expect(alarms.first?.showFrom == at("2026-12-08", 18, 30))
+        #expect(alarms.allSatisfy { $0.rings && $0.pins })
+        #expect(alarms.first?.depart == at("2026-12-08", 19, 10))
+        #expect(alarms.first?.windowEnd == at("2026-12-08", 20, 10))
+        #expect(alarms.count == 6)
+        #expect(alarms.first { $0.kind == .lunch }?.lines.first == "炖小扁豆")
+    }
+
+    @Test func followsTheMenuAndTheSwitches() {
+        let friday = AlarmPlanner.plan(now: at("2026-12-11", 8), weeks: [sampleWeek()], preferences: preferences, calendar: madrid, days: 1)
+        // Friday dinner is not served.
+        #expect(friday.map(\.kind) == [.lunch])
+        var custom = preferences
+        custom.windows[.lunch]?.alarmDays = [.monday, .tuesday, .wednesday]
+        let noLunch = AlarmPlanner.plan(now: at("2026-12-10", 8), weeks: [sampleWeek()], preferences: custom, calendar: madrid, days: 2)
+        #expect(noLunch.map(\.kind) == [.dinner])
+        custom.windows[.dinner]?.alarm = false
+        #expect(AlarmPlanner.plan(now: at("2026-12-10", 8), weeks: [sampleWeek()], preferences: custom, calendar: madrid, days: 2).isEmpty)
+    }
+
+    @Test func unknownDaysStillRingButSkippedWeeksDoNot() {
+        // The weekend has no menu yet: both meals ring, with no dishes.
+        let weekend = AlarmPlanner.plan(now: at("2026-12-12", 8), weeks: [sampleWeek()], preferences: preferences, calendar: madrid, days: 1)
+        #expect(weekend.map(\.kind) == [.lunch, .dinner])
+        #expect(weekend.allSatisfy { $0.lines.isEmpty })
+        var skipped = sampleWeek()
+        skipped.skipped = true
+        #expect(AlarmPlanner.plan(now: at("2026-12-08", 8), weeks: [skipped], preferences: preferences, calendar: madrid, days: 3).isEmpty)
+    }
+
+    @Test func missedMealsAndAwayDoNotRing() {
+        let missed: Set<String> = [PlannedAlarm.occurrenceID(day("2026-12-10"), .lunch)]
+        let alarms = AlarmPlanner.plan(now: at("2026-12-10", 8), weeks: [sampleWeek()], preferences: preferences, calendar: madrid, days: 1, missed: missed)
+        #expect(alarms.map(\.kind) == [.dinner])
+        #expect(AlarmPlanner.plan(now: at("2026-12-10", 8), weeks: [sampleWeek()], preferences: preferences, calendar: madrid, away: true).isEmpty)
+    }
+
+    @Test func aMealUnderWayStaysPinnedButNoLongerRings() {
+        let alarms = AlarmPlanner.plan(now: at("2026-12-08", 13, 20), weeks: [sampleWeek()], preferences: preferences, calendar: madrid, days: 1)
+        let lunch = alarms.first { $0.kind == .lunch }
+        #expect(lunch?.pins == true)
+        #expect(lunch?.rings == false)
+        var quiet = preferences
+        quiet.windows[.dinner]?.ring = false
+        let dinner = AlarmPlanner.plan(now: at("2026-12-08", 8), weeks: [sampleWeek()], preferences: quiet, calendar: madrid, days: 1)
+            .first { $0.kind == .dinner }
+        #expect(dinner?.rings == false)
+        #expect(dinner?.pins == true)
+        quiet.windows[.dinner]?.pin = false
+        #expect(!AlarmPlanner.plan(now: at("2026-12-08", 8), weeks: [sampleWeek()], preferences: quiet, calendar: madrid, days: 1)
+            .contains { $0.kind == .dinner })
+    }
+
+    @Test func occurrenceIDsRoundTripAndOldOnesArePruned() {
+        let id = PlannedAlarm.occurrenceID(day("2026-12-10"), .dinner)
+        #expect(PlannedAlarm.occurrence(id)?.kind == .dinner)
+        #expect(PlannedAlarm.occurrence(id)?.day == day("2026-12-10"))
+        #expect(PlannedAlarm.occurrence("nonsense") == nil)
+        let kept = MissedMeals.pruned([id, PlannedAlarm.occurrenceID(day("2026-12-08"), .lunch)], today: day("2026-12-09"))
+        #expect(kept == [id])
+    }
+
+    @Test func identitiesAreStable() {
+        let first = PlannedAlarm.identity(day("2026-12-10"), .lunch)
+        #expect(first == PlannedAlarm.identity(day("2026-12-10"), .lunch))
+        #expect(first != PlannedAlarm.identity(day("2026-12-10"), .dinner))
+        #expect(first != PlannedAlarm.identity(day("2026-12-11"), .lunch))
+        #expect(first.uuidString.count == 36)
     }
 }
 

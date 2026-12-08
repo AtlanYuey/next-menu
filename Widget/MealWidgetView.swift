@@ -7,9 +7,11 @@ struct MealWidgetView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     private let calendar = Calendar.menu()
+    private var color: Color { entry.theme.color }
 
     var body: some View {
         content
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .containerBackground(for: .widget) { background }
     }
 
@@ -28,14 +30,14 @@ struct MealWidgetView: View {
 
     @ViewBuilder
     private var background: some View {
-        if let shown = entry.shown, renderingMode == .fullColor, !family.isAccessory {
-            LinearGradient(colors: [shown.occurrence.meal.kind.tint.opacity(0.28), shown.occurrence.meal.kind.tint.opacity(0.08)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        if entry.tinted, renderingMode == .fullColor, !family.isAccessory {
+            LinearGradient(colors: [color.opacity(0.24), color.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing)
         } else {
             Color.clear
         }
     }
 
+    /// "下一顿", "明天", "周三 12.10", or nothing for the meal being served now.
     private func prefix(_ shown: (occurrence: MealOccurrence, isCurrent: Bool)) -> String? {
         if shown.isCurrent { return nil }
         return DayStamp(entry.date, calendar: calendar) == shown.occurrence.day ? "下一顿" : DayText.relative(shown.occurrence.day, to: entry.date, calendar: calendar)
@@ -60,8 +62,9 @@ struct MealWidgetView: View {
                 AccessoryWidgetBackground()
                 VStack(spacing: 1) {
                     Image(systemName: shown.occurrence.meal.kind.symbol).font(.title3)
-                    Text(shown.occurrence.start, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+                    Text(shown.occurrence.start.clock)
                         .font(.caption2.monospacedDigit())
+                        .minimumScaleFactor(0.7)
                 }
                 .widgetAccentable()
             }
@@ -89,17 +92,34 @@ struct MealWidgetView: View {
 
     // MARK: Home Screen
 
+    /// Small: label on the first line, the time large on the second, then the dishes.
     @ViewBuilder
     private var small: some View {
         if let shown = entry.shown {
-            VStack(alignment: .leading, spacing: 6) {
-                MealTitle(kind: shown.occurrence.meal.kind, start: shown.occurrence.start, prefix: prefix(shown))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(shown.occurrence.meal.kind.tint)
-                    .widgetAccentable()
-                ForEach(Array(shown.occurrence.meal.compactLines.prefix(3).enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.footnote).lineLimit(2)
+            let occurrence = shown.occurrence
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Image(systemName: occurrence.meal.kind.symbol)
+                    Text([prefix(shown), occurrence.meal.kind.chinese].compactMap { $0 }.joined(separator: " · "))
                 }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .widgetAccentable()
+                Text(occurrence.start.clock)
+                    .font(.title3.weight(.bold).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(Array(occurrence.meal.compactLines.prefix(3).enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.footnote)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+                .padding(.top, 2)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -111,17 +131,21 @@ struct MealWidgetView: View {
     @ViewBuilder
     private var medium: some View {
         if let shown = entry.shown {
+            let occurrence = shown.occurrence
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    MealTitle(kind: shown.occurrence.meal.kind, start: shown.occurrence.start, prefix: prefix(shown))
+                HStack(alignment: .firstTextBaseline) {
+                    MealTitle(kind: occurrence.meal.kind, start: occurrence.start, prefix: prefix(shown))
                         .font(.headline)
-                        .foregroundStyle(shown.occurrence.meal.kind.tint)
+                        .foregroundStyle(color)
                         .widgetAccentable()
-                    Spacer()
-                    Text(DayText.full(shown.occurrence.day, calendar: calendar))
-                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Text("\(occurrence.depart.clock) 出发")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
-                CourseRows(meal: shown.occurrence.meal, showOriginal: entry.showOriginal, lineLimit: 1)
+                CourseRows(meal: occurrence.meal, showOriginal: entry.showOriginal, lineLimit: 1)
                     .font(.footnote)
                 Spacer(minLength: 0)
             }
@@ -141,12 +165,13 @@ struct MealWidgetView: View {
                         Text(DayText.relative(slice.day, to: entry.date, calendar: calendar) + "  " + DayText.full(slice.day, calendar: calendar))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                         ForEach(slice.meals) { occurrence in
                             VStack(alignment: .leading, spacing: 3) {
                                 MealTitle(kind: occurrence.meal.kind, start: occurrence.start,
                                           prefix: entry.current?.id == occurrence.id ? "现在" : nil)
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(occurrence.meal.kind.tint)
+                                    .foregroundStyle(color)
                                     .widgetAccentable()
                                 CourseRows(meal: occurrence.meal, showOriginal: entry.showOriginal, lineLimit: 1, spacing: 2)
                                     .font(.caption)
@@ -171,6 +196,12 @@ struct MealWidgetView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+}
+
+#Preview(as: .systemSmall) {
+    MealWidget()
+} timeline: {
+    MealEntry.placeholder
 }
 
 #Preview(as: .accessoryRectangular) {

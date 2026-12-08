@@ -22,7 +22,7 @@ struct TodayView: View {
                         } description: {
                             Text("拍下食堂的周菜单，自动识别并翻译成中文。")
                         } actions: {
-                            Button("拍菜单") { model.requestScan() }
+                            Button("添加菜单") { model.addMenuShown = true }
                                 .buttonStyle(.glassProminent)
                         }
                         .padding(.top, 40)
@@ -58,7 +58,7 @@ struct TodayView: View {
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
-                Button("拍菜单", systemImage: "camera.viewfinder") { model.requestScan() }
+                Button("添加菜单", systemImage: "plus") { model.addMenuShown = true }
                     .buttonStyle(.glassProminent)
             }
         }
@@ -77,12 +77,12 @@ struct MissingWeekCard: View {
         VStack(alignment: .leading, spacing: 12) {
             Label(isNext ? "下周菜单还没导入" : "本周菜单还没导入", systemImage: "bell.badge")
                 .font(.headline)
-            Text("\(weekStart.shortLabel) 开始的那周。拍一张照片就行。")
+            Text("\(weekStart.shortLabel) 开始的那周。拍照、从相册选或导入文件都行。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             GlassEffectContainer(spacing: 10) {
                 HStack(spacing: 10) {
-                    Button("现在拍", systemImage: "camera.viewfinder") { model.requestScan() }
+                    Button("添加菜单", systemImage: "plus") { model.addMenuShown = true }
                         .buttonStyle(.glassProminent)
                     Button("这周不用") { model.skip(weekStart) }
                         .buttonStyle(.glass)
@@ -91,7 +91,7 @@ struct MissingWeekCard: View {
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(.orange.opacity(0.15)), in: .rect(cornerRadius: 24))
+        .glassEffect(.regular.tint(model.preferences.theme.color.opacity(0.15)), in: .rect(cornerRadius: 24))
     }
 }
 
@@ -108,7 +108,7 @@ struct HeroMealCard: View {
                     .font(.caption.weight(.bold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(occurrence.meal.kind.tint.opacity(0.2), in: .capsule)
+                    .background(.tint.opacity(0.2), in: .capsule)
                 Spacer()
                 Text(occurrence.start, style: .relative)
                     .font(.caption)
@@ -117,13 +117,39 @@ struct HeroMealCard: View {
             }
             MealTitle(kind: occurrence.meal.kind, start: occurrence.start)
                 .font(.title2.weight(.bold))
-                .foregroundStyle(occurrence.meal.kind.tint)
+                .foregroundStyle(.tint)
             CourseRows(meal: occurrence.meal, showOriginal: model.preferences.showOriginal, spacing: 10, titleWidth: 40)
                 .font(.body)
+            SkipMealButton(occurrence: occurrence, now: now)
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(occurrence.meal.kind.tint.opacity(0.12)), in: .rect(cornerRadius: 28))
+        .glassEffect(.regular.tint(model.preferences.theme.color.opacity(0.12)), in: .rect(cornerRadius: 28))
+    }
+}
+
+/// Skips one meal's alarm and Lock Screen menu, or brings them back.
+struct SkipMealButton: View {
+    var occurrence: MealOccurrence
+    var now: Date
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.remindsAbout(occurrence), occurrence.showUntil > now {
+            if model.isMissed(occurrence.id) {
+                HStack {
+                    Label("这顿不去，不提醒了", systemImage: "bell.slash")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("恢复") { Task { await model.restoreMeal(occurrence.id) } }
+                        .buttonStyle(.glass)
+                }
+            } else {
+                Button("这顿不去了", systemImage: "bell.slash") { Task { await model.skipMeal(occurrence.id) } }
+                    .buttonStyle(.glass)
+            }
+        }
     }
 }
 
@@ -142,13 +168,30 @@ struct DaySection: View {
                 VStack(alignment: .leading, spacing: 6) {
                     MealTitle(kind: occurrence.meal.kind, start: occurrence.start)
                         .font(.headline)
-                        .foregroundStyle(occurrence.meal.kind.tint)
+                        .foregroundStyle(.tint)
                     CourseRows(meal: occurrence.meal, showOriginal: model.preferences.showOriginal)
                         .font(.subheadline)
                 }
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.background.secondary, in: .rect(cornerRadius: 20))
+                .contextMenu {
+                    if model.remindsAbout(occurrence) {
+                        if model.isMissed(occurrence.id) {
+                            Button("恢复提醒", systemImage: "bell") { Task { await model.restoreMeal(occurrence.id) } }
+                        } else {
+                            Button("这顿不去了", systemImage: "bell.slash") { Task { await model.skipMeal(occurrence.id) } }
+                        }
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if model.isMissed(occurrence.id) {
+                        Image(systemName: "bell.slash")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(12)
+                    }
+                }
             }
         }
     }
