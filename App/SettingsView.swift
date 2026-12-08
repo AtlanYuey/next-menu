@@ -150,7 +150,8 @@ struct SettingsView: View {
     }
 
     private func nagBinding<Value: Equatable>(_ keyPath: WritableKeyPath<NagSettings, Value>) -> Binding<Value> {
-        preferenceBinding((\MenuPreferences.nag).appending(path: keyPath))
+        let nag: WritableKeyPath<MenuPreferences, NagSettings> = \.nag
+        return preferenceBinding(nag.appending(path: keyPath))
     }
 
     private func repeatBinding(_ index: Int) -> Binding<ClockTime> {

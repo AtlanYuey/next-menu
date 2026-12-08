@@ -27,6 +27,32 @@ jobs:
       - name: Core tests
         run: swift test
 
+      - name: SDK notes
+        continue-on-error: true
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          iface() { find "$SDK/System/Library/Frameworks/$1.framework" -name '*.swiftinterface' 2>/dev/null | grep arm64e-apple-ios | head -1; }
+          {
+            for fw in FoundationModels Vision WidgetKit AppIntents BackgroundTasks; do
+              f=$(iface $fw); echo "=== $fw $f"
+              case $fw in
+                FoundationModels) grep -nE 'GenerationError|LanguageModelError|deprecated|GenerationOptions|SamplingMode|func respond|quotaUsage|struct Attachment|init\(_ .*(CGImage|UIImage)|func label|protocol LanguageModel|isAvailable' "$f" | head -150 ;;
+                Vision) grep -nE 'OCRTool|struct Container|public var text|public var tables|transcript|struct Table|var rows' "$f" | head -60 ;;
+                WidgetKit) grep -nE 'systemExtraLargePortrait|case system|case accessory' "$f" | head -30 ;;
+                AppIntents) grep -nE 'IntentModes|supportedModes|openAppWhenRun' "$f" | head -30 ;;
+                BackgroundTasks) grep -nE 'submit' "$f" | head -10 ;;
+              esac
+            done
+            find "$SDK/System/Library/Frameworks" -path '*_Vision_FoundationModels*' -name '*.swiftinterface' | head -3
+          } > sdk-notes.txt 2>&1
+          wc -l sdk-notes.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-notes
+          path: sdk-notes.txt
+          retention-days: 7
+
       - name: Generate project
         run: |
           brew install xcodegen
@@ -42,8 +68,9 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            | tee build.log | grep -E 'error:|warning:|BUILD' || true
-          test -d build/Build/Products/Release-iphoneos/NextMenu.app
+            > build.log 2>&1 && status=0 || status=$?
+          grep -E 'error:|warning:|BUILD' build.log || true
+          exit $status
 
       - name: Package unsigned IPA
         run: |

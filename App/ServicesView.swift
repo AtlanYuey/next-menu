@@ -258,7 +258,7 @@ struct ServiceEditor: View {
             }
         } catch {
             failed = true
-            message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            message = (error as? any LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
 
@@ -267,7 +267,7 @@ struct ServiceEditor: View {
             try service.validate()
         } catch {
             failed = true
-            message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            message = (error as? any LocalizedError)?.errorDescription ?? error.localizedDescription
             return
         }
         if !service.style.isApple {

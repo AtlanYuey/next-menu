@@ -10,7 +10,7 @@ struct NextMenuApp: App {
     @State private var model = AppModel.shared
     @Environment(\.scenePhase) private var scenePhase
 
-    static let refreshTask = "com.atlanyuey.nextmenu.refresh"
+    nonisolated static let refreshTask = "com.atlanyuey.nextmenu.refresh"
 
     var body: some Scene {
         WindowGroup {
@@ -24,7 +24,7 @@ struct NextMenuApp: App {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active: model.becameActive()
-            case .background: Self.scheduleRefresh()
+            case .background: Task { await Self.scheduleRefresh() }
             default: break
             }
         }
@@ -36,11 +36,11 @@ struct NextMenuApp: App {
 
     /// Wakes the app a few times a day so iCloud changes from the other
     /// device reach the widgets and reminders even if the app is not opened.
-    @MainActor
-    static func scheduleRefresh() {
+    @concurrent
+    static func scheduleRefresh() async {
         let request = BGAppRefreshTaskRequest(identifier: refreshTask)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 3 * 3600)
-        try? BGTaskScheduler.shared.submit(request)
+        try? await BGTaskScheduler.shared.submitTaskRequest(request)
     }
 }
 

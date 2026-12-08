@@ -257,14 +257,19 @@ enum AppleEngine {
         case .onDevice:
             let model = SystemLanguageModel.default
             guard model.isAvailable else { throw AIError.unavailable(status(.onDevice)) }
-            return LanguageModelSession(model: model, tools: tools) { MenuPrompt.compactInstructions }
+            return session(model, tools: tools, instructions: MenuPrompt.compactInstructions)
         case .privateCloud:
             guard PrivateCloudAccess.isEntitled else { throw AIError.unavailable(status(.privateCloud)) }
             let model = PrivateCloudComputeLanguageModel()
             guard model.isAvailable else { throw AIError.unavailable("私有云计算暂不可用") }
             guard !model.quotaUsage.isLimitReached else { throw AIError.unavailable("今天的私有云计算额度已用完") }
-            return LanguageModelSession(model: model, tools: tools) { MenuPrompt.instructions }
+            return session(model, tools: tools, instructions: MenuPrompt.instructions)
         }
+    }
+
+    /// One path for both models, through the generic initializer.
+    private static func session(_ model: some LanguageModel, tools: [any Tool], instructions: String) -> LanguageModelSession {
+        LanguageModelSession(model: model, tools: tools) { instructions }
     }
 
     private static func map(_ error: LanguageModelSession.GenerationError) -> AIError {
@@ -374,7 +379,7 @@ final class RecognitionRun {
             } catch is CancellationError {
                 return
             } catch {
-                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                let message = (error as? any LocalizedError)?.errorDescription ?? error.localizedDescription
                 note("✗ \(service.name)：\(message)", failed: true)
                 failures.append("\(service.name)：\(message)")
             }
