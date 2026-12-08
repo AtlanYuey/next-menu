@@ -81,7 +81,9 @@ enum MealReminders {
             countdownDuration: canSnooze ? Alarm.CountdownDuration(preAlert: nil, postAlert: gap) : nil,
             schedule: .fixed(item.fireDate),
             attributes: AlarmAttributes<MealAlarmData>(presentation: presentation, metadata: data, tintColor: theme.color),
-            stopIntent: StopMealAlarmIntent(alarmID: item.id, occurrence: item.occurrenceID))
+            appEntityIdentifier: nil,
+            stopIntent: StopMealAlarmIntent(alarmID: item.id, occurrence: item.occurrenceID),
+            secondaryIntent: nil)
     }
 
     /// Puts the next meals' menus on the Lock Screen from the start of their

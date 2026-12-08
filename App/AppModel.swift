@@ -123,9 +123,8 @@ final class AppModel {
                 Task { await AppModel.shared.refreshMealReminders() }
             }
         }
-        Presence.shared.onChange = { [weak self] in
-            guard let self else { return }
-            Task { await self.refreshMealReminders() }
+        Presence.shared.onChange = {
+            Task { await AppModel.shared.refreshMealReminders() }
         }
         Task { await Presence.shared.start() }
         let device = device

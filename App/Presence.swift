@@ -106,7 +106,7 @@ final class Presence {
             monitor = await CLMonitor("presence")
             self.monitor = monitor
         }
-        let exists = await monitor.record(for: Self.homeID) != nil
+        let exists = await monitor.identifiers.contains(Self.homeID)
         if replacing || !exists {
             if exists { await monitor.remove(Self.homeID) }
             let center = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
@@ -114,16 +114,16 @@ final class Presence {
                               identifier: Self.homeID, assuming: .satisfied)
         }
         if listener == nil {
-            listener = Task { [weak self] in
+            listener = Task {
                 await Self.listen(to: monitor) { atHome in
-                    await self?.update(atHome: atHome)
+                    await Presence.shared.update(atHome: atHome)
                 }
             }
         }
     }
 
     @concurrent
-    private static func listen(to monitor: CLMonitor, _ handle: @escaping @Sendable (Bool) async -> Void) async {
+    nonisolated private static func listen(to monitor: CLMonitor, _ handle: @escaping @Sendable (Bool) async -> Void) async {
         do {
             for try await event in await monitor.events where event.identifier == homeID {
                 switch event.state {
@@ -143,7 +143,7 @@ final class Presence {
 
     /// One reasonably accurate position, or nil after 20 seconds.
     @concurrent
-    static func currentCoordinate() async -> CLLocationCoordinate2D? {
+    nonisolated static func currentCoordinate() async -> CLLocationCoordinate2D? {
         await withTaskGroup(of: CLLocationCoordinate2D?.self) { group in
             group.addTask {
                 do {

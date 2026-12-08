@@ -225,7 +225,7 @@ struct MealWindowEditor: View {
                     if window.alarm {
                         Toggle("准备时像闹钟一样响", isOn: binding(\.ring))
                         Toggle("锁屏上显示菜单", isOn: binding(\.pin))
-                        WeekdayChips(selection: binding(\.alarmDays))
+                        WeekdayChips(selection: binding(\.alarmDays), tint: model.preferences.theme.color)
                     }
                 } header: {
                     Text("提醒")
@@ -258,6 +258,7 @@ struct MealWindowEditor: View {
 /// Seven toggles, Monday first.
 struct WeekdayChips: View {
     @Binding var selection: Set<Weekday>
+    var tint: Color
 
     var body: some View {
         HStack(spacing: 6) {
@@ -270,7 +271,7 @@ struct WeekdayChips: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 34)
                         .foregroundStyle(on ? Color.white : Color.primary)
-                        .background(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: .circle)
+                        .background(Circle().fill(on ? tint : Color(uiColor: .tertiarySystemFill)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(day.chinese)
