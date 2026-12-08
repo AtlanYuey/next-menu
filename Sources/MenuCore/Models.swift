@@ -112,8 +112,9 @@ struct Course: Codable, Hashable, Sendable, Identifiable {
 
     var title: String { kind.chinese }
 
+    /// Alternatives read as "A 或 B"; on screen each one gets its own line.
     var summary: String {
-        dishes.map(\.display).joined(separator: " / ")
+        dishes.map(\.display).joined(separator: " 或 ")
     }
 }
 
@@ -137,14 +138,18 @@ struct Meal: Codable, Hashable, Sendable, Identifiable {
         courses.filter { !$0.dishes.isEmpty }.sorted { $0.kind < $1.kind }
     }
 
-    /// Compact lines for small widgets: starter first, then the main options.
-    var compactLines: [String] {
-        let starters = courses(.starter).map(\.summary).filter { !$0.isEmpty }
-        let mains = courses(.main).map(\.summary).filter { !$0.isEmpty }
-        let lines = starters + mains
-        if !lines.isEmpty { return lines }
-        return orderedCourses.map(\.summary)
+    /// Dishes for compact places, one group per course (starter first, then
+    /// the main options), one entry per alternative.
+    var compactGroups: [[String]] {
+        let groups = (courses(.starter) + courses(.main))
+            .map { $0.dishes.map(\.display).filter { !$0.isEmpty } }
+            .filter { !$0.isEmpty }
+        if !groups.isEmpty { return groups }
+        return orderedCourses.map { $0.dishes.map(\.display) }.filter { !$0.isEmpty }
     }
+
+    /// Every dish of `compactGroups`, one per line.
+    var compactLines: [String] { compactGroups.flatMap { $0 } }
 }
 
 struct DayMenu: Codable, Hashable, Sendable, Identifiable {
@@ -188,8 +193,9 @@ struct WeekMenu: Codable, Hashable, Sendable, Identifiable {
         days.first { $0.date == date }
     }
 
-    func rangeLabel(_ calendar: Calendar) -> String {
-        "\(weekStart.shortLabel)–\(weekStart.adding(days: 6, calendar: calendar).shortLabel)"
+    /// "12.07–12.11": Monday to the last day with meals (Friday unless told otherwise).
+    func rangeLabel(_ calendar: Calendar, through last: Weekday = .friday) -> String {
+        "\(weekStart.shortLabel)–\(weekStart.adding(days: last.rawValue - 1, calendar: calendar).shortLabel)"
     }
 
     /// Sorts days and meals, drops empty dishes and courses.

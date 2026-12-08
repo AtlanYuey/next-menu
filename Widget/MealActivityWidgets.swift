@@ -24,7 +24,7 @@ struct MenuActivityWidget: Widget {
                         .font(.headline.monospacedDigit())
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    DishList(lines: context.state.lines, limit: 3)
+                    DishList(groups: context.state.groups, limit: 3)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {
@@ -63,7 +63,7 @@ struct MenuActivityView: View {
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                 }
             }
-            DishList(lines: context.state.lines, limit: 4)
+            DishList(groups: context.state.groups, limit: 4)
             if !context.isStale {
                 Button(intent: SkipMealIntent(occurrence: attributes.occurrence)) {
                     Label("这顿不去了", systemImage: "xmark")
@@ -78,23 +78,21 @@ struct MenuActivityView: View {
 }
 
 struct DishList: View {
-    var lines: [String]
+    var groups: [[String]]
     var limit: Int
 
     var body: some View {
-        if lines.isEmpty {
+        if groups.isEmpty {
             Text("这天的菜单还没导入")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         } else {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(Array(lines.prefix(limit).enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                        .font(.subheadline)
-                        .lineLimit(1)
-                }
-                if lines.count > limit {
-                    Text("还有 \(lines.count - limit) 样")
+            VStack(alignment: .leading, spacing: 4) {
+                DishGroups(groups: groups, maxLines: limit, groupSpacing: 4)
+                    .font(.subheadline)
+                let hidden = DishGroups.hiddenCount(groups, maxLines: limit)
+                if hidden > 0 {
+                    Text("还有 \(hidden) 样")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -124,7 +122,7 @@ struct MealAlarmActivityWidget: Widget {
                         .font(.headline)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    DishList(lines: data?.lines ?? [], limit: 3)
+                    DishList(groups: data?.groups ?? [], limit: 3)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {
@@ -165,7 +163,7 @@ struct MealAlarmView: View {
                     .font(.title.weight(.semibold))
                 Spacer()
             }
-            DishList(lines: data?.lines ?? [], limit: 4)
+            DishList(groups: data?.groups ?? [], limit: 4)
         }
         .padding(16)
     }

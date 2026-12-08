@@ -266,7 +266,7 @@ enum MenuText {
                     let dishes = course.dishes.map { dish in
                         showOriginal && !dish.original.isEmpty && dish.original != dish.display ? "\(dish.display)（\(dish.original)）" : dish.display
                     }
-                    lines.append("  \(course.title)：\(dishes.joined(separator: " / "))")
+                    lines.append("  \(course.title)：\(dishes.joined(separator: " 或 "))")
                 }
             }
         }

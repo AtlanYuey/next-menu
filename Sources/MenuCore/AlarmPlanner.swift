@@ -12,8 +12,9 @@ struct PlannedAlarm: Hashable, Sendable, Identifiable {
     var showFrom: Date
     var depart: Date
     var windowEnd: Date
-    /// The dishes, when that day's menu is known.
-    var lines: [String]
+    /// The dishes when that day's menu is known: one group per course, one
+    /// entry per alternative.
+    var groups: [[String]]
     /// Ring at `fireDate`. False once that time has passed or ringing is off.
     var rings: Bool
     /// Keep the menu on the Lock Screen from `showFrom` to `windowEnd`.
@@ -21,9 +22,12 @@ struct PlannedAlarm: Hashable, Sendable, Identifiable {
 
     var occurrenceID: String { Self.occurrenceID(day, kind) }
 
+    var lines: [String] { groups.flatMap { $0 } }
+
     /// Changes whenever the alarm has to be set again.
     var signature: String {
-        ([String(Int(fireDate.timeIntervalSince1970)), String(Int(depart.timeIntervalSince1970))] + lines)
+        ([String(Int(fireDate.timeIntervalSince1970)), String(Int(depart.timeIntervalSince1970))]
+            + groups.map { $0.joined(separator: "\u{1E}") })
             .joined(separator: "\u{1F}")
     }
 
@@ -56,6 +60,7 @@ enum AlarmPlanner {
         var result: [PlannedAlarm] = []
         for offset in 0..<max(0, days) {
             let day = today.adding(days: offset, calendar: calendar)
+            guard preferences.serves(day, calendar: calendar) else { continue }
             let week = live.first { $0.weekStart == day.mondayOfWeek(calendar) }
             if week?.skipped == true { continue }
             let menuDay = week?.day(day)
@@ -64,10 +69,10 @@ enum AlarmPlanner {
                 guard window.shown, window.alarm, window.ring || window.pin,
                       window.alarmDays.contains(day.weekday(calendar)) else { continue }
                 guard !missed.contains(PlannedAlarm.occurrenceID(day, kind)) else { continue }
-                var lines: [String] = []
+                var groups: [[String]] = []
                 if let menuDay {
                     guard let meal = menuDay.meal(kind), meal.served else { continue }
-                    lines = meal.compactLines
+                    groups = meal.compactGroups
                 }
                 let fire = window.start.on(day, calendar)
                 let end = window.showUntil.on(day, calendar)
@@ -78,7 +83,7 @@ enum AlarmPlanner {
                     id: PlannedAlarm.identity(day, kind), day: day, kind: kind, fireDate: fire,
                     showFrom: min(window.showFrom.on(day, calendar), fire),
                     depart: window.depart.on(day, calendar), windowEnd: end,
-                    lines: lines, rings: rings, pins: pins))
+                    groups: groups, rings: rings, pins: pins))
             }
         }
         return result.sorted { $0.fireDate < $1.fireDate }

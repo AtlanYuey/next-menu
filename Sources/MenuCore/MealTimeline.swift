@@ -31,7 +31,7 @@ struct MealTimeline: Sendable {
         var seen = Set<String>()
         // Newer edits of the same week win.
         for week in weeks.filter({ !$0.deleted && !$0.skipped }).sorted(by: { $0.updatedAt > $1.updatedAt }) {
-            for day in week.days {
+            for day in week.days where preferences.serves(day.date, calendar: calendar) {
                 for meal in day.servedMeals where preferences.isShown(meal.kind) {
                     let key = day.date.string + meal.kind.rawValue
                     guard seen.insert(key).inserted else { continue }

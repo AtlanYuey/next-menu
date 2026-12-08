@@ -76,7 +76,7 @@ enum MealReminders {
             alert: alert,
             countdown: AlarmPresentation.Countdown(title: LocalizedStringResource(stringLiteral: "\(item.depart.clock) 出发")))
         let data = MealAlarmData(kind: item.kind, occurrence: item.occurrenceID, depart: item.depart,
-                                 windowEnd: item.windowEnd, lines: item.lines)
+                                 windowEnd: item.windowEnd, groups: item.groups)
         return AlarmManager.AlarmConfiguration(
             countdownDuration: canSnooze ? Alarm.CountdownDuration(preAlert: nil, postAlert: gap) : nil,
             schedule: .fixed(item.fireDate),
@@ -100,8 +100,8 @@ enum MealReminders {
             let attributes = activity.attributes
             let planned = wanted.first { $0.occurrenceID == attributes.occurrence }
             if let planned, attributes.windowEnd > now {
-                if activity.content.state.lines != planned.lines {
-                    await activity.update(ActivityContent(state: .init(lines: planned.lines), staleDate: planned.windowEnd))
+                if activity.content.state.groups != planned.groups {
+                    await activity.update(ActivityContent(state: .init(groups: planned.groups), staleDate: planned.windowEnd))
                 }
             } else {
                 await activity.end(nil, dismissalPolicy: .immediate)
@@ -114,7 +114,7 @@ enum MealReminders {
         for item in wanted.filter({ $0.showFrom < horizon }).prefix(3) where !pinned.contains(item.occurrenceID) {
             let attributes = MenuActivityAttributes(kind: item.kind, occurrence: item.occurrenceID, ready: item.fireDate,
                                                     depart: item.depart, windowEnd: item.windowEnd, theme: theme)
-            let content = ActivityContent(state: MenuActivityAttributes.ContentState(lines: item.lines),
+            let content = ActivityContent(state: MenuActivityAttributes.ContentState(groups: item.groups),
                                           staleDate: item.windowEnd, relevanceScore: 50)
             do {
                 if item.showFrom <= now {

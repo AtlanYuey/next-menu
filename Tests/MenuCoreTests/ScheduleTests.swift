@@ -67,6 +67,17 @@ func sampleWeek(_ monday: String = "2026-12-07", updatedAt: Date = Date(timeInte
 @Suite struct TimelineTests {
     let timeline = MealTimeline(weeks: [sampleWeek()], preferences: MenuPreferences(), calendar: madrid)
 
+    @Test func weekendMealsAreLeftOut() {
+        var week = sampleWeek()
+        week.days.append(DayMenu(date: day("2026-12-12"), meals: [
+            Meal(kind: .lunch, courses: [Course(kind: .main, dishes: [dish("Paella", "海鲜饭")])]),
+        ]))
+        let withWeekend = MealTimeline(weeks: [week], preferences: MenuPreferences(), calendar: madrid)
+        #expect(withWeekend.meals(on: day("2026-12-12")).isEmpty)
+        #expect(withWeekend.moment(at: at("2026-12-11", 21)).next?.day == nil)
+        #expect(week.rangeLabel(madrid) == "12.07–12.11")
+    }
+
     @Test func showsCurrentMealInsideWindow() {
         let moment = timeline.moment(at: at("2026-12-08", 12, 45))
         #expect(moment.current?.meal.kind == .lunch)
@@ -177,6 +188,7 @@ func sampleWeek(_ monday: String = "2026-12-07", updatedAt: Date = Date(timeInte
         #expect(alarms.first?.windowEnd == at("2026-12-08", 20, 10))
         #expect(alarms.count == 6)
         #expect(alarms.first { $0.kind == .lunch }?.lines.first == "炖小扁豆")
+        #expect(alarms.first { $0.kind == .lunch }?.groups == [["炖小扁豆"], ["比斯开式鳕鱼", "肉酱千层面"]])
     }
 
     @Test func followsTheMenuAndTheSwitches() {
@@ -191,11 +203,15 @@ func sampleWeek(_ monday: String = "2026-12-07", updatedAt: Date = Date(timeInte
         #expect(AlarmPlanner.plan(now: at("2026-12-10", 8), weeks: [sampleWeek()], preferences: custom, calendar: madrid, days: 2).isEmpty)
     }
 
-    @Test func unknownDaysStillRingButSkippedWeeksDoNot() {
-        // The weekend has no menu yet: both meals ring, with no dishes.
-        let weekend = AlarmPlanner.plan(now: at("2026-12-12", 8), weeks: [sampleWeek()], preferences: preferences, calendar: madrid, days: 1)
-        #expect(weekend.map(\.kind) == [.lunch, .dinner])
-        #expect(weekend.allSatisfy { $0.lines.isEmpty })
+    @Test func unknownDaysStillRingButWeekendsAndSkippedWeeksDoNot() {
+        // Saturday and Sunday have no meals; next Monday has no menu yet:
+        // both its meals ring, with no dishes.
+        let ahead = AlarmPlanner.plan(now: at("2026-12-12", 8), weeks: [sampleWeek()], preferences: preferences, calendar: madrid, days: 3)
+        #expect(ahead.map(\.kind) == [.lunch, .dinner])
+        #expect(ahead.allSatisfy { $0.day == day("2026-12-14") && $0.lines.isEmpty })
+        var saturdays = preferences
+        saturdays.mealDays.insert(.saturday)
+        #expect(AlarmPlanner.plan(now: at("2026-12-12", 8), weeks: [sampleWeek()], preferences: saturdays, calendar: madrid, days: 1).count == 2)
         var skipped = sampleWeek()
         skipped.skipped = true
         #expect(AlarmPlanner.plan(now: at("2026-12-08", 8), weeks: [skipped], preferences: preferences, calendar: madrid, days: 3).isEmpty)

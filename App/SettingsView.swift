@@ -23,6 +23,15 @@ struct SettingsView: View {
             }
 
             Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("有饭的日子")
+                    WeekdayChips(selection: Binding {
+                        model.preferences.mealDays
+                    } set: { days in
+                        guard !days.isEmpty else { return }
+                        model.updatePreferences { $0.mealDays = days }
+                    }, tint: model.preferences.theme.color)
+                }
                 ForEach(MealKind.allCases) { kind in
                     NavigationLink {
                         MealWindowEditor(kind: kind)
@@ -39,7 +48,7 @@ struct SettingsView: View {
             } header: {
                 Text("用餐时间与提醒")
             } footer: {
-                Text("每顿可以单独关掉，或者设定哪几天响闹钟、在锁屏上显示菜单。")
+                Text("没选中的日子（默认周六、周日）不显示、不提醒，拍到的菜单里也会去掉。每顿可以单独关掉，或者设定哪几天响闹钟、在锁屏上显示菜单。")
             }
 
             MealReminderSection()
@@ -225,7 +234,8 @@ struct MealWindowEditor: View {
                     if window.alarm {
                         Toggle("准备时像闹钟一样响", isOn: binding(\.ring))
                         Toggle("锁屏上显示菜单", isOn: binding(\.pin))
-                        WeekdayChips(selection: binding(\.alarmDays), tint: model.preferences.theme.color)
+                        WeekdayChips(selection: binding(\.alarmDays), tint: model.preferences.theme.color,
+                                     days: Weekday.allCases.filter { model.preferences.mealDays.contains($0) })
                     }
                 } header: {
                     Text("提醒")
@@ -259,10 +269,11 @@ struct MealWindowEditor: View {
 struct WeekdayChips: View {
     @Binding var selection: Set<Weekday>
     var tint: Color
+    var days: [Weekday] = Weekday.allCases
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(Weekday.allCases, id: \.self) { day in
+            ForEach(days, id: \.self) { day in
                 let on = selection.contains(day)
                 Button {
                     if on { selection.remove(day) } else { selection.insert(day) }

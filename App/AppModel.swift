@@ -164,7 +164,7 @@ final class AppModel {
         case .file: importingFile = true
         case .manual:
             let week = RecognitionContext(now: Date(), calendar: calendar, imageCount: 0).suggestedWeek
-            manualWeek = library.week(week) ?? .template(week, calendar: calendar)
+            manualWeek = library.week(week) ?? .template(week, calendar: calendar, days: preferences.mealDays)
         }
     }
 

@@ -98,7 +98,7 @@ import Testing
 
     @Test func plainText() {
         let text = MenuText.week(sampleWeek(), calendar: madrid, showOriginal: true)
-        #expect(text.hasPrefix("菜单 12.07–12.13"))
-        #expect(text.contains("主菜：比斯开式鳕鱼（Bacalao a la vizcaína） / 肉酱千层面（Lasaña de carne）"))
+        #expect(text.hasPrefix("菜单 12.07–12.11"))
+        #expect(text.contains("主菜：比斯开式鳕鱼（Bacalao a la vizcaína） 或 肉酱千层面（Lasaña de carne）"))
     }
 }

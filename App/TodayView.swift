@@ -47,10 +47,10 @@ struct TodayView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("手动录入本周", systemImage: "square.and.pencil") {
-                        editing = model.library.week(model.thisMonday) ?? .template(model.thisMonday, calendar: model.calendar)
+                        editing = model.library.week(model.thisMonday) ?? .template(model.thisMonday, calendar: model.calendar, days: model.preferences.mealDays)
                     }
                     Button("手动录入下周", systemImage: "square.and.pencil") {
-                        editing = model.library.week(model.nextMonday) ?? .template(model.nextMonday, calendar: model.calendar)
+                        editing = model.library.week(model.nextMonday) ?? .template(model.nextMonday, calendar: model.calendar, days: model.preferences.mealDays)
                     }
                 } label: {
                     Label("更多", systemImage: "ellipsis")
@@ -198,10 +198,13 @@ struct DaySection: View {
 }
 
 extension WeekMenu {
-    /// An empty week for manual entry: lunch and dinner every day.
-    static func template(_ monday: DayStamp, calendar: Calendar) -> WeekMenu {
-        WeekMenu(weekStart: monday, days: (0..<7).map { offset in
-            DayMenu(date: monday.adding(days: offset, calendar: calendar), meals: [
+    /// An empty week for manual entry: lunch and dinner on every day with meals.
+    static func template(_ monday: DayStamp, calendar: Calendar,
+                         days: Set<Weekday> = MenuPreferences.workdays) -> WeekMenu {
+        WeekMenu(weekStart: monday, days: (0..<7).compactMap { offset in
+            let date = monday.adding(days: offset, calendar: calendar)
+            guard days.contains(date.weekday(calendar)) else { return nil }
+            return DayMenu(date: date, meals: [
                 Meal(kind: .lunch, courses: []),
                 Meal(kind: .dinner, courses: []),
             ])

@@ -74,7 +74,7 @@ struct WeekRow: View {
                 if week.skipped {
                     Text("这周不需要菜单").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    let days = week.days.filter { !$0.servedMeals.isEmpty }
+                    let days = week.days.filter { model.preferences.serves($0.date, calendar: model.calendar) && !$0.servedMeals.isEmpty }
                     Text("\(days.count) 天 · " + (days.first?.servedMeals.first?.compactLines.first ?? ""))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -119,7 +119,8 @@ struct WeekDetailView: View {
 
     /// Served meals the person has not switched off.
     private func shownMeals(_ day: DayMenu) -> [Meal] {
-        day.servedMeals.filter { model.preferences.isShown($0.kind) }
+        guard model.preferences.serves(day.date, calendar: model.calendar) else { return [] }
+        return day.servedMeals.filter { model.preferences.isShown($0.kind) }
     }
 
     private func content(_ week: WeekMenu) -> some View {

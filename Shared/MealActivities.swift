@@ -15,13 +15,15 @@ struct MealAlarmData: AlarmMetadata {
     var occurrence: String
     var depart: Date
     var windowEnd: Date
-    var lines: [String]
+    /// One group per course, one entry per alternative.
+    var groups: [[String]]
 }
 
 /// The menu kept on the Lock Screen while a meal is on.
 struct MenuActivityAttributes: ActivityAttributes, Sendable {
     struct ContentState: Codable, Hashable, Sendable {
-        var lines: [String]
+        /// One group per course, one entry per alternative.
+        var groups: [[String]]
     }
 
     var kind: MealKind

@@ -102,7 +102,9 @@ struct WeekEditorForm: View {
                     }
                 }
             }
-            let missingDays = (0..<7).map { week.weekStart.adding(days: $0, calendar: calendar) }.filter { date in !week.days.contains { $0.date == date } }
+            let missingDays = (0..<7).map { week.weekStart.adding(days: $0, calendar: calendar) }.filter { date in
+                model.preferences.serves(date, calendar: calendar) && !week.days.contains { $0.date == date }
+            }
             if !missingDays.isEmpty {
                 Section {
                     Menu {

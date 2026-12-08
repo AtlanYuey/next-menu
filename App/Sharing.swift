@@ -86,7 +86,8 @@ struct ProximityShareAnchor: UIViewControllerRepresentable {
 @MainActor
 enum PosterRenderer {
     static func image(for week: WeekMenu, preferences: MenuPreferences, scale: CGFloat) -> Image? {
-        let poster = WeekPoster(week: week, showOriginal: preferences.showOriginal, meals: preferences.shownMeals, color: preferences.theme.color)
+        let poster = WeekPoster(week: week, showOriginal: preferences.showOriginal, meals: preferences.shownMeals,
+                                mealDays: preferences.mealDays, color: preferences.theme.color)
         let renderer = ImageRenderer(content: poster.environment(\.colorScheme, .light))
         renderer.scale = max(2, scale)
         renderer.proposedSize = ProposedViewSize(width: 760, height: nil)
@@ -99,11 +100,13 @@ struct WeekPoster: View {
     var week: WeekMenu
     var showOriginal: Bool
     var meals: [MealKind]
+    var mealDays: Set<Weekday>
     var color: Color
     private let calendar = Calendar.menu()
 
     private func served(_ day: DayMenu) -> [Meal] {
-        day.servedMeals.filter { meals.contains($0.kind) }
+        guard mealDays.contains(day.date.weekday(calendar)) else { return [] }
+        return day.servedMeals.filter { meals.contains($0.kind) }
     }
 
     var body: some View {
@@ -111,7 +114,8 @@ struct WeekPoster: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("本周菜单").font(.largeTitle.weight(.heavy))
                 Spacer()
-                Text(week.rangeLabel(calendar)).font(.title2.weight(.semibold)).foregroundStyle(.secondary)
+                Text(week.rangeLabel(calendar, through: mealDays.max { $0.rawValue < $1.rawValue } ?? .friday))
+                    .font(.title2.weight(.semibold)).foregroundStyle(.secondary)
             }
             ForEach(week.days.filter { !served($0).isEmpty }) { day in
                 VStack(alignment: .leading, spacing: 10) {

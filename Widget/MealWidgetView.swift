@@ -80,7 +80,7 @@ struct MealWidgetView: View {
                 MealTitle(kind: shown.occurrence.meal.kind, start: shown.occurrence.start, prefix: prefix(shown))
                     .font(.headline)
                     .widgetAccentable()
-                ForEach(Array(shown.occurrence.meal.compactLines.prefix(2).enumerated()), id: \.offset) { _, line in
+                ForEach(Array(lockScreenLines(shown.occurrence.meal).enumerated()), id: \.offset) { _, line in
                     Text(line).font(.caption).lineLimit(1)
                 }
             }
@@ -88,6 +88,15 @@ struct MealWidgetView: View {
         } else {
             EmptyView()
         }
+    }
+
+    /// Two lines: every dish on its own when there are only two, otherwise
+    /// one line per course.
+    private func lockScreenLines(_ meal: Meal) -> [String] {
+        let groups = meal.compactGroups
+        let dishes = groups.flatMap { $0 }
+        if dishes.count <= 2 { return dishes }
+        return Array(groups.map { $0.joined(separator: "、") }.prefix(2))
     }
 
     // MARK: Home Screen
@@ -111,15 +120,9 @@ struct MealWidgetView: View {
                     .font(.title3.weight(.bold).monospacedDigit())
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(Array(occurrence.meal.compactLines.prefix(3).enumerated()), id: \.offset) { _, line in
-                        Text(line)
-                            .font(.footnote)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.8)
-                    }
-                }
-                .padding(.top, 2)
+                DishGroups(groups: occurrence.meal.compactGroups, maxLines: 4)
+                    .font(.footnote)
+                    .padding(.top, 2)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -145,7 +148,7 @@ struct MealWidgetView: View {
                         .lineLimit(1)
                         .fixedSize()
                 }
-                CourseRows(meal: occurrence.meal, showOriginal: entry.showOriginal, lineLimit: 1)
+                CourseRows(meal: occurrence.meal, showOriginal: entry.showOriginal, lineLimit: 1, spacing: 4, choiceSpacing: 1)
                     .font(.footnote)
                 Spacer(minLength: 0)
             }
@@ -173,7 +176,7 @@ struct MealWidgetView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(color)
                                     .widgetAccentable()
-                                CourseRows(meal: occurrence.meal, showOriginal: entry.showOriginal, lineLimit: 1, spacing: 2)
+                                CourseRows(meal: occurrence.meal, showOriginal: entry.showOriginal, lineLimit: 1, spacing: 2, choiceSpacing: 0)
                                     .font(.caption)
                             }
                         }
