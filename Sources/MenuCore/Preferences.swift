@@ -42,14 +42,14 @@ struct MealWindow: Codable, Hashable, Sendable {
     var shown: Bool = true
     /// Remind on the chosen weekdays, in the ways switched on below.
     var alarm: Bool = false
-    var alarmDays: Set<Weekday> = Set(Weekday.allCases)
+    var alarmDays: Set<Weekday> = MenuPreferences.workdays
     /// Ring like an alarm clock at `start`.
     var ring: Bool = true
     /// Keep the menu on the Lock Screen from `showFrom` to `showUntil`.
     var pin: Bool = true
 
     init(start: ClockTime, depart: ClockTime, showFrom: ClockTime, showUntil: ClockTime,
-         shown: Bool = true, alarm: Bool = false, alarmDays: Set<Weekday> = Set(Weekday.allCases),
+         shown: Bool = true, alarm: Bool = false, alarmDays: Set<Weekday> = MenuPreferences.workdays,
          ring: Bool = true, pin: Bool = true) {
         self.start = start
         self.depart = depart
@@ -104,7 +104,7 @@ struct MealWindow: Codable, Hashable, Sendable {
         depart = (try? values.decode(ClockTime.self, forKey: .depart)) ?? ClockTime(minutes: start.minutes + 3)
         shown = (try? values.decode(Bool.self, forKey: .shown)) ?? true
         alarm = (try? values.decode(Bool.self, forKey: .alarm)) ?? false
-        alarmDays = (try? values.decode(Set<Weekday>.self, forKey: .alarmDays)) ?? Set(Weekday.allCases)
+        alarmDays = (try? values.decode(Set<Weekday>.self, forKey: .alarmDays)) ?? MenuPreferences.workdays
         ring = (try? values.decode(Bool.self, forKey: .ring)) ?? true
         pin = (try? values.decode(Bool.self, forKey: .pin)) ?? true
     }
@@ -160,8 +160,6 @@ struct MenuPreferences: Codable, Hashable, Sendable {
     var homeScreenOutside: OutsideWindowMode = .nextMeal
     var showOriginal: Bool = false
     var nag: NagSettings = NagSettings()
-    /// Days the canteen serves at all. Other days are left out everywhere.
-    var mealDays: Set<Weekday> = MenuPreferences.workdays
     var theme: ThemeColor = .teal
     /// Tint the widget background with the theme colour.
     var tintedWidgets: Bool = true
@@ -175,19 +173,18 @@ struct MenuPreferences: Codable, Hashable, Sendable {
 
     var shownMeals: [MealKind] { MealKind.allCases.filter(isShown) }
 
+    /// The canteen serves Monday to Friday; weekends are left out everywhere.
     static let workdays: Set<Weekday> = [.monday, .tuesday, .wednesday, .thursday, .friday]
+    static let workdayList: [Weekday] = [.monday, .tuesday, .wednesday, .thursday, .friday]
 
     func serves(_ day: DayStamp, calendar: Calendar) -> Bool {
-        mealDays.contains(day.weekday(calendar))
+        Self.workdays.contains(day.weekday(calendar))
     }
-
-    /// The last weekday with meals, for labels such as "12.07–12.11".
-    var lastMealDay: Weekday { mealDays.max { $0.rawValue < $1.rawValue } ?? .friday }
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case windows, lockScreenOutside, homeScreenOutside, showOriginal, nag, mealDays, theme, tintedWidgets, schema, updatedAt
+        case windows, lockScreenOutside, homeScreenOutside, showOriginal, nag, theme, tintedWidgets, schema, updatedAt
     }
 
     init(from decoder: any Decoder) throws {
@@ -216,8 +213,6 @@ struct MenuPreferences: Codable, Hashable, Sendable {
         homeScreenOutside = (try? values.decode(OutsideWindowMode.self, forKey: .homeScreenOutside)) ?? .nextMeal
         showOriginal = (try? values.decode(Bool.self, forKey: .showOriginal)) ?? false
         nag = (try? values.decode(NagSettings.self, forKey: .nag)) ?? NagSettings()
-        mealDays = (try? values.decode(Set<Weekday>.self, forKey: .mealDays)) ?? Self.workdays
-        if mealDays.isEmpty { mealDays = Self.workdays }
         theme = (try? values.decode(ThemeColor.self, forKey: .theme)) ?? .teal
         tintedWidgets = (try? values.decode(Bool.self, forKey: .tintedWidgets)) ?? true
         updatedAt = (try? values.decode(Date.self, forKey: .updatedAt)) ?? Date(timeIntervalSince1970: 0)
@@ -230,7 +225,6 @@ struct MenuPreferences: Codable, Hashable, Sendable {
         try values.encode(homeScreenOutside, forKey: .homeScreenOutside)
         try values.encode(showOriginal, forKey: .showOriginal)
         try values.encode(nag, forKey: .nag)
-        try values.encode(mealDays, forKey: .mealDays)
         try values.encode(theme, forKey: .theme)
         try values.encode(tintedWidgets, forKey: .tintedWidgets)
         try values.encode(Self.currentSchema, forKey: .schema)

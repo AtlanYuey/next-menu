@@ -47,13 +47,13 @@ enum MenuPrompt {
 
     Return only one JSON object, no Markdown, in exactly this shape:
     {"found_menu":true,"week_start":"YYYY-MM-DD or null","days":[{"weekday":"monday","date":"YYYY-MM-DD or null","meals":[{"meal":"lunch","served":true,"note":"","courses":[{"course":"starter","label":"heading as printed or empty","dishes":[{"es":"Spanish as printed","zh":"中文菜名"}]}]}]}],"warnings":[]}
-    weekday is one of monday…sunday; meal is breakfast, lunch or dinner; course is starter, main, dessert, side or other. Put short notes about unreadable parts in warnings (in Chinese). Set found_menu to false when there is no menu in the input.
+    weekday is one of monday…friday: the canteen has no meals on Saturday or Sunday, so leave weekends out. meal is breakfast, lunch or dinner; course is starter, main, dessert, side or other. Put short notes about unreadable parts in warnings (in Chinese). Set found_menu to false when there is no menu in the input.
     """
 
     /// A short version for the small on-device model, whose context is a few thousand tokens.
     static let compactInstructions = """
     You read photos of a Spanish canteen's weekly menu and return it as structured data with Chinese translations.
-    - Columns are weekdays (LUNES…DOMINGO). COMIDA is lunch, CENA is dinner, DESAYUNO is breakfast.
+    - Columns are weekdays (LUNES…VIERNES); there are no weekend meals. COMIDA is lunch, CENA is dinner, DESAYUNO is breakfast.
     - Primer plato/primero is starter, segundo is main, postre is dessert. "A o B" means two separate dishes.
     - A meal marked closed or crossed out has served=false and no courses.
     - es is the Spanish name in sentence case; zh is a short Simplified Chinese dish name, e.g. "Lentejas estofadas" → "炖小扁豆".

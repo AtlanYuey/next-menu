@@ -3,8 +3,6 @@ import WidgetKit
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
-    @State private var importing = false
-    @State private var notificationsAllowed = true
 
     var body: some View {
         Form {
@@ -23,57 +21,147 @@ struct SettingsView: View {
             }
 
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("有饭的日子")
-                    WeekdayChips(selection: Binding {
-                        model.preferences.mealDays
-                    } set: { days in
-                        guard !days.isEmpty else { return }
-                        model.updatePreferences { $0.mealDays = days }
-                    }, tint: model.preferences.theme.color)
+                NavigationLink {
+                    MealsSettingsView()
+                } label: {
+                    LabeledContent {
+                        Text(mealTimes).monospacedDigit()
+                    } label: {
+                        Label("用餐时间", systemImage: "clock")
+                    }
                 }
+                NavigationLink {
+                    AlarmSettingsView()
+                } label: {
+                    LabeledContent {
+                        Text(alarmStatus)
+                    } label: {
+                        Label("吃饭闹钟", systemImage: "alarm")
+                    }
+                }
+                NavigationLink {
+                    NagSettingsView()
+                } label: {
+                    LabeledContent {
+                        Text(model.device.nagsOnThisDevice && model.preferences.nag.enabled ? "开" : "关")
+                    } label: {
+                        Label("催交下周菜单", systemImage: "bell.badge")
+                    }
+                }
+            }
+
+            Section {
+                NavigationLink {
+                    WidgetSettingsView()
+                } label: {
+                    Label("小组件", systemImage: "widget.small")
+                }
+                NavigationLink {
+                    AppearanceSettingsView()
+                } label: {
+                    LabeledContent {
+                        Text(model.preferences.theme.chinese)
+                    } label: {
+                        Label("外观", systemImage: "paintpalette")
+                    }
+                }
+            }
+
+            Section {
+                NavigationLink {
+                    SyncSettingsView()
+                } label: {
+                    LabeledContent {
+                        Text(model.device.iCloudSync ? "开" : "关")
+                    } label: {
+                        Label("iCloud 同步", systemImage: "icloud")
+                    }
+                }
+                NavigationLink {
+                    BackupSettingsView()
+                } label: {
+                    Label("备份与导入", systemImage: "archivebox")
+                }
+            }
+
+            Section {
+                LabeledContent("版本", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+            }
+        }
+        .navigationTitle("设置")
+    }
+
+    private var mealTimes: String {
+        let shown = model.preferences.shownMeals
+        guard !shown.isEmpty else { return "都已关闭" }
+        return shown.map { "\($0.chinese) \(model.preferences.window($0).start.description)" }.joined(separator: " · ")
+    }
+
+    private var alarmStatus: String {
+        guard model.device.mealRemindersOnThisDevice else { return "关" }
+        return model.alarmAccess == .denied ? "没有权限" : "开"
+    }
+}
+
+extension AppModel {
+    /// A binding that saves each change to the synced preferences.
+    func preference<Value: Equatable>(_ keyPath: WritableKeyPath<MenuPreferences, Value>) -> Binding<Value> {
+        Binding {
+            self.preferences[keyPath: keyPath]
+        } set: { value in
+            self.updatePreferences { $0[keyPath: keyPath] = value }
+        }
+    }
+}
+
+struct MealsSettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Form {
+            Section {
                 ForEach(MealKind.allCases) { kind in
                     NavigationLink {
                         MealWindowEditor(kind: kind)
                     } label: {
                         let window = model.preferences.window(kind)
                         LabeledContent {
-                            Text(mealSummary(window))
-                                .monospacedDigit()
+                            Text(summary(window)).monospacedDigit()
                         } label: {
                             Label(kind.chinese, systemImage: kind.symbol)
                         }
                     }
                 }
-            } header: {
-                Text("用餐时间与提醒")
             } footer: {
-                Text("没选中的日子（默认周六、周日）不显示、不提醒，拍到的菜单里也会去掉。每顿可以单独关掉，或者设定哪几天响闹钟、在锁屏上显示菜单。")
+                Text("每顿可以单独关掉，或者设定哪几天响闹钟、在锁屏上显示菜单。")
             }
+        }
+        .navigationTitle("用餐时间")
+    }
 
+    private func summary(_ window: MealWindow) -> String {
+        guard window.shown else { return "已关闭" }
+        var text = "\(window.start.description) · \(window.showFrom.description)–\(window.showUntil.description)"
+        if window.alarm && window.ring { text += " · 闹钟" }
+        return text
+    }
+}
+
+struct AlarmSettingsView: View {
+    var body: some View {
+        Form {
             MealReminderSection()
+        }
+        .navigationTitle("吃饭闹钟")
+    }
+}
 
-            Section {
-                ThemePicker(selection: preferenceBinding(\.theme))
-                Toggle("小组件背景用主题色", isOn: preferenceBinding(\.tintedWidgets))
-            } header: {
-                Text("外观")
-            }
+struct NagSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var notificationsAllowed = true
 
-            Section {
-                Picker("锁屏小组件", selection: preferenceBinding(\.lockScreenOutside)) {
-                    ForEach(OutsideWindowMode.allCases) { Text($0.chinese).tag($0) }
-                }
-                Picker("主屏幕小组件", selection: preferenceBinding(\.homeScreenOutside)) {
-                    ForEach(OutsideWindowMode.allCases) { Text($0.chinese).tag($0) }
-                }
-                Toggle("同时显示原文", isOn: preferenceBinding(\.showOriginal))
-            } header: {
-                Text("小组件")
-            } footer: {
-                Text("用餐时间以外显示什么。不供应的餐不会显示；每个小组件也可以长按单独设置。")
-            }
-
+    var body: some View {
+        Form {
             Section {
                 Toggle("在这台设备上提醒", isOn: Binding {
                     model.device.nagsOnThisDevice
@@ -84,9 +172,13 @@ struct SettingsView: View {
                     }
                 })
                 Toggle("催交下周菜单", isOn: nagBinding(\.enabled))
-                if model.preferences.nag.enabled {
+            } footer: {
+                Text("每周从设定时间开始提醒，之后每天按时间重复，直到下周菜单导入或标记为不需要。")
+            }
+            if model.preferences.nag.enabled {
+                Section("时间") {
                     Picker("从哪天开始", selection: nagBinding(\.startWeekday)) {
-                        ForEach(Weekday.allCases, id: \.self) { Text($0.chinese).tag($0) }
+                        ForEach(MenuPreferences.workdayList) { Text($0.chinese).tag($0) }
                     }
                     DatePicker("开始时间", selection: clockBinding(nagBinding(\.startTime)), displayedComponents: .hourAndMinute)
                     ForEach(model.preferences.nag.repeatTimes.indices, id: \.self) { index in
@@ -102,6 +194,8 @@ struct SettingsView: View {
                             model.updatePreferences { $0.nag.repeatTimes.append(ClockTime(20, 0)) }
                         }
                     }
+                }
+                Section {
                     Button("发一条测试提醒", systemImage: "bell") {
                         Task {
                             notificationsAllowed = await model.enableReminders()
@@ -109,53 +203,16 @@ struct SettingsView: View {
                         }
                     }
                 }
-                if !notificationsAllowed {
+            }
+            if !notificationsAllowed {
+                Section {
                     Button("通知被关闭了，去系统设置打开") {
                         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                     }
                 }
-            } header: {
-                Text("提醒")
-            } footer: {
-                Text("每周从设定时间开始提醒，之后每天按时间重复，直到下周菜单导入或标记为不需要。")
-            }
-
-            Section {
-                Toggle("iCloud 同步菜单和设置", isOn: Binding { model.device.iCloudSync } set: { model.setICloudSync($0) })
-                Toggle("API Key 通过 iCloud 钥匙串同步", isOn: Binding { model.device.keychainSync } set: { model.setKeychainSync($0) })
-                LabeledContent("状态", value: model.cloudStatus)
-                Button("立即同步", systemImage: "arrow.triangle.2.circlepath") { model.syncNow() }
-                    .disabled(!model.device.iCloudSync)
-            } header: {
-                Text("同步")
-            } footer: {
-                Text("登录同一个 Apple 账户的 iPhone 和 iPad 会自动同步菜单。API Key 只存在钥匙串里，不会进入导出文件。")
-            }
-
-            Section {
-                ShareLink(item: ArchiveFile(archive: model.fullBackup(), name: "菜单备份 \(DayStamp(Date(), calendar: model.calendar).string)"),
-                          preview: SharePreview("菜单备份", image: Image(systemName: "archivebox"))) {
-                    Label("导出备份（菜单 + 设置）", systemImage: "square.and.arrow.up")
-                }
-                Button("从文件导入", systemImage: "square.and.arrow.down") { importing = true }
-            } header: {
-                Text("导入导出")
-            } footer: {
-                Text("导出的 .nextmenu 文件可以隔空投送、用微信等发送，对方用“下一顿”打开即可导入。两台 iPhone 靠近时，菜单详情页会直接通过隔空投送发送当前这周。")
-            }
-
-            Section {
-                LabeledContent("版本", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                Button("刷新小组件", systemImage: "widget.small") {
-                    WidgetCenter.shared.reloadAllTimelines()
-                    model.notice = "已刷新小组件"
-                }
             }
         }
-        .navigationTitle("设置")
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.nextMenuArchive, .json]) { result in
-            if case .success(let url) = result { model.open(url) }
-        }
+        .navigationTitle("催交下周菜单")
         .task {
             if model.device.nagsOnThisDevice && model.device.askedForNotifications {
                 notificationsAllowed = await NagScheduler.isAuthorized()
@@ -163,24 +220,9 @@ struct SettingsView: View {
         }
     }
 
-    private func mealSummary(_ window: MealWindow) -> String {
-        guard window.shown else { return "已关闭" }
-        var text = "\(window.start.description) · \(window.showFrom.description)–\(window.showUntil.description)"
-        if window.alarm && window.ring { text += " · 闹钟" }
-        return text
-    }
-
-    private func preferenceBinding<Value: Equatable>(_ keyPath: WritableKeyPath<MenuPreferences, Value>) -> Binding<Value> {
-        Binding {
-            model.preferences[keyPath: keyPath]
-        } set: { value in
-            model.updatePreferences { $0[keyPath: keyPath] = value }
-        }
-    }
-
     private func nagBinding<Value: Equatable>(_ keyPath: WritableKeyPath<NagSettings, Value>) -> Binding<Value> {
         let nag: WritableKeyPath<MenuPreferences, NagSettings> = \.nag
-        return preferenceBinding(nag.appending(path: keyPath))
+        return model.preference(nag.appending(path: keyPath))
     }
 
     private func repeatBinding(_ index: Int) -> Binding<ClockTime> {
@@ -191,6 +233,97 @@ struct SettingsView: View {
             model.updatePreferences { preferences in
                 if preferences.nag.repeatTimes.indices.contains(index) { preferences.nag.repeatTimes[index] = value }
             }
+        }
+    }
+}
+
+struct WidgetSettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("锁屏小组件", selection: model.preference(\.lockScreenOutside)) {
+                    ForEach(OutsideWindowMode.allCases) { Text($0.chinese).tag($0) }
+                }
+                Picker("主屏幕小组件", selection: model.preference(\.homeScreenOutside)) {
+                    ForEach(OutsideWindowMode.allCases) { Text($0.chinese).tag($0) }
+                }
+            } header: {
+                Text("用餐时间以外")
+            } footer: {
+                Text("不供应的餐不会显示；每个小组件也可以长按单独设置。")
+            }
+            Section {
+                Toggle("同时显示原文", isOn: model.preference(\.showOriginal))
+            }
+            Section {
+                Button("刷新小组件", systemImage: "arrow.clockwise") {
+                    WidgetCenter.shared.reloadAllTimelines()
+                    model.notice = "已刷新小组件"
+                }
+            }
+        }
+        .navigationTitle("小组件")
+    }
+}
+
+struct AppearanceSettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Form {
+            Section("主题色") {
+                ThemePicker(selection: model.preference(\.theme))
+            }
+            Section {
+                Toggle("小组件背景用主题色", isOn: model.preference(\.tintedWidgets))
+            }
+        }
+        .navigationTitle("外观")
+    }
+}
+
+struct SyncSettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("iCloud 同步菜单和设置", isOn: Binding { model.device.iCloudSync } set: { model.setICloudSync($0) })
+                Toggle("API Key 通过 iCloud 钥匙串同步", isOn: Binding { model.device.keychainSync } set: { model.setKeychainSync($0) })
+                LabeledContent("状态", value: model.cloudStatus)
+            } footer: {
+                Text("登录同一个 Apple 账户的 iPhone 和 iPad 会自动同步菜单。API Key 只存在钥匙串里，不会进入导出文件。")
+            }
+            Section {
+                Button("立即同步", systemImage: "arrow.triangle.2.circlepath") { model.syncNow() }
+                    .disabled(!model.device.iCloudSync)
+            }
+        }
+        .navigationTitle("iCloud 同步")
+    }
+}
+
+struct BackupSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var importing = false
+
+    var body: some View {
+        Form {
+            Section {
+                ShareLink(item: ArchiveFile(archive: model.fullBackup(), name: "菜单备份 \(DayStamp(Date(), calendar: model.calendar).string)"),
+                          preview: SharePreview("菜单备份", image: Image(systemName: "archivebox"))) {
+                    Label("导出备份（菜单 + 设置）", systemImage: "square.and.arrow.up")
+                }
+                Button("从文件导入", systemImage: "square.and.arrow.down") { importing = true }
+            } footer: {
+                Text("导出的 .nextmenu 文件可以隔空投送、用微信等发送，对方用“下一顿”打开即可导入。两台 iPhone 靠近时，菜单详情页会直接通过隔空投送发送当前这周。")
+            }
+        }
+        .navigationTitle("备份与导入")
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.nextMenuArchive, .json]) { result in
+            if case .success(let url) = result { model.open(url) }
         }
     }
 }
@@ -234,13 +367,16 @@ struct MealWindowEditor: View {
                     if window.alarm {
                         Toggle("准备时像闹钟一样响", isOn: binding(\.ring))
                         Toggle("锁屏上显示菜单", isOn: binding(\.pin))
-                        WeekdayChips(selection: binding(\.alarmDays), tint: model.preferences.theme.color,
-                                     days: Weekday.allCases.filter { model.preferences.mealDays.contains($0) })
+                        NavigationLink {
+                            ReminderDaysView(kind: kind)
+                        } label: {
+                            LabeledContent("提醒日", value: ReminderDaysView.summary(window.alarmDays))
+                        }
                     }
                 } header: {
                     Text("提醒")
                 } footer: {
-                    Text("闹钟在“准备”时响，按“出发时再响”会在出发时间再响一次。锁屏菜单从“开始显示”起出现，停止闹钟后留到“停止显示”。只在选中的日子提醒。")
+                    Text("闹钟在“准备”时响，按“出发时再响”会在出发时间再响一次。锁屏菜单从“开始显示”起出现，停止闹钟后留到“停止显示”。")
                 }
             }
             Section {
@@ -265,31 +401,51 @@ struct MealWindowEditor: View {
     }
 }
 
-/// Seven toggles, Monday first.
-struct WeekdayChips: View {
-    @Binding var selection: Set<Weekday>
-    var tint: Color
-    var days: [Weekday] = Weekday.allCases
+/// Which weekdays one meal is reminded on, as a checklist.
+struct ReminderDaysView: View {
+    var kind: MealKind
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(days, id: \.self) { day in
-                let on = selection.contains(day)
-                Button {
-                    if on { selection.remove(day) } else { selection.insert(day) }
-                } label: {
-                    Text(day.chinese.replacingOccurrences(of: "周", with: ""))
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 34)
-                        .foregroundStyle(on ? Color.white : Color.primary)
-                        .background(Circle().fill(on ? tint : Color(uiColor: .tertiarySystemFill)))
+        let chosen = model.preferences.window(kind).alarmDays
+        Form {
+            Section {
+                ForEach(MenuPreferences.workdayList) { day in
+                    Button {
+                        toggle(day)
+                    } label: {
+                        HStack {
+                            Text(day.chinese)
+                                .foregroundStyle(Color.primary)
+                            Spacer()
+                            if chosen.contains(day) {
+                                Image(systemName: "checkmark")
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(.tint)
+                            }
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(day.chinese)
-                .accessibilityAddTraits(on ? .isSelected : [])
+            } footer: {
+                Text("没勾的日子，\(kind.chinese)不响闹钟，也不在锁屏显示菜单。")
             }
         }
-        .padding(.vertical, 4)
+        .navigationTitle("\(kind.chinese)提醒日")
+    }
+
+    private func toggle(_ day: Weekday) {
+        model.updatePreferences { preferences in
+            var window = preferences.window(kind)
+            if window.alarmDays.contains(day) { window.alarmDays.remove(day) } else { window.alarmDays.insert(day) }
+            preferences.windows[kind] = window
+        }
+    }
+
+    static func summary(_ days: Set<Weekday>) -> String {
+        let chosen = MenuPreferences.workdayList.filter(days.contains)
+        if chosen.count == MenuPreferences.workdayList.count { return "周一至周五" }
+        if chosen.isEmpty { return "不提醒" }
+        return chosen.map(\.chinese).joined(separator: "、")
     }
 }
 
@@ -369,8 +525,6 @@ struct MealReminderSection: View {
                     }
                 }
             }
-        } header: {
-            Text("吃饭闹钟")
         } footer: {
             Text(footer)
         }

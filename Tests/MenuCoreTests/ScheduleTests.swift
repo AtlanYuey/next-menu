@@ -209,9 +209,6 @@ func sampleWeek(_ monday: String = "2026-12-07", updatedAt: Date = Date(timeInte
         let ahead = AlarmPlanner.plan(now: at("2026-12-12", 8), weeks: [sampleWeek()], preferences: preferences, calendar: madrid, days: 3)
         #expect(ahead.map(\.kind) == [.lunch, .dinner])
         #expect(ahead.allSatisfy { $0.day == day("2026-12-14") && $0.lines.isEmpty })
-        var saturdays = preferences
-        saturdays.mealDays.insert(.saturday)
-        #expect(AlarmPlanner.plan(now: at("2026-12-12", 8), weeks: [sampleWeek()], preferences: saturdays, calendar: madrid, days: 1).count == 2)
         var skipped = sampleWeek()
         skipped.skipped = true
         #expect(AlarmPlanner.plan(now: at("2026-12-08", 8), weeks: [skipped], preferences: preferences, calendar: madrid, days: 3).isEmpty)

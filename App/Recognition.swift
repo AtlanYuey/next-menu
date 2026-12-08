@@ -81,7 +81,7 @@ struct GeneratedDay {
 
 @Generable
 enum GeneratedWeekday {
-    case monday, tuesday, wednesday, thursday, friday, saturday, sunday
+    case monday, tuesday, wednesday, thursday, friday
 }
 
 @Generable
@@ -142,8 +142,6 @@ extension GeneratedWeekday {
         case .wednesday: .wednesday
         case .thursday: .thursday
         case .friday: .friday
-        case .saturday: .saturday
-        case .sunday: .sunday
         }
     }
 }

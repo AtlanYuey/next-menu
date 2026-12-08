@@ -193,9 +193,9 @@ struct WeekMenu: Codable, Hashable, Sendable, Identifiable {
         days.first { $0.date == date }
     }
 
-    /// "12.07–12.11": Monday to the last day with meals (Friday unless told otherwise).
-    func rangeLabel(_ calendar: Calendar, through last: Weekday = .friday) -> String {
-        "\(weekStart.shortLabel)–\(weekStart.adding(days: last.rawValue - 1, calendar: calendar).shortLabel)"
+    /// "12.07–12.11": Monday to Friday; there are no weekend meals.
+    func rangeLabel(_ calendar: Calendar) -> String {
+        "\(weekStart.shortLabel)–\(weekStart.adding(days: 4, calendar: calendar).shortLabel)"
     }
 
     /// Sorts days and meals, drops empty dishes and courses.

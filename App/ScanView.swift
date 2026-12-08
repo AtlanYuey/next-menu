@@ -24,7 +24,7 @@ struct ScanView: View {
         NavigationStack {
             Group {
                 if result != nil {
-                    WeekEditorForm(week: Binding { result ?? .template(model.nextMonday, calendar: model.calendar, days: model.preferences.mealDays) } set: { result = $0 },
+                    WeekEditorForm(week: Binding { result ?? .template(model.nextMonday, calendar: model.calendar) } set: { result = $0 },
                                    warnings: warnings)
                 } else {
                     capture
@@ -184,7 +184,7 @@ struct ScanView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Button("改为手动录入") {
-                    result = .template(RecognitionContext(now: Date(), calendar: model.calendar, imageCount: 0).suggestedWeek, calendar: model.calendar, days: model.preferences.mealDays)
+                    result = .template(RecognitionContext(now: Date(), calendar: model.calendar, imageCount: 0).suggestedWeek, calendar: model.calendar)
                 }
                 .buttonStyle(.glass)
             }
