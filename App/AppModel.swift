@@ -119,9 +119,7 @@ final class AppModel {
         }
         if AppGroup.defaults.bool(forKey: ScanMenuIntent.pendingKey) { consumeScanIntent() }
         planObserver = NotificationCenter.default.addObserver(forName: .mealPlanChanged, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                Task { await AppModel.shared.refreshMealReminders() }
-            }
+            Task { @MainActor in await AppModel.shared.refreshMealReminders() }
         }
         Presence.shared.onChange = {
             Task { await AppModel.shared.refreshMealReminders() }
