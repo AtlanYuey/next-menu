@@ -82,7 +82,12 @@ final class AppModel {
             pullFromCloud()
         }
         if AppGroup.defaults.bool(forKey: ScanMenuIntent.pendingKey) { consumeScanIntent() }
-        Task { await refreshReminders() }
+        if device.nagsOnThisDevice && !device.askedForNotifications {
+            // Reminders are the point of the app on the phone: ask once, up front.
+            Task { _ = await enableReminders() }
+        } else {
+            Task { await refreshReminders() }
+        }
     }
 
     func becameActive() {
