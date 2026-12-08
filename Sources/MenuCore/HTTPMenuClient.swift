@@ -48,6 +48,7 @@ struct HTTPMenuClient: Sendable {
 
     // MARK: Recognition
 
+    @concurrent
     func recognize(service: AIService, apiKey: String, request: RecognitionRequest) async throws -> MenuOutput {
         try service.validate()
         if service.auth != .none && apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw AIError.missingKey }
@@ -239,6 +240,7 @@ struct HTTPMenuClient: Sendable {
 
     // MARK: Model lists
 
+    @concurrent
     func models(service: AIService, apiKey: String) async throws -> [ModelInfo] {
         var urlRequest: URLRequest
         switch service.style {

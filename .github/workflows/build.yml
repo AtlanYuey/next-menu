@@ -1,0 +1,66 @@
+name: build
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Select newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_27*.app | grep -E 'Xcode_27(\.[0-9]+)?\.app$' | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          xcrun swift --version
+          xcodebuild -showsdks | grep -i ios
+
+      - name: Core tests
+        run: swift test
+
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project NextMenu.xcodeproj \
+            -scheme NextMenu \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee build.log | grep -E 'error:|warning:|BUILD' || true
+          test -d build/Build/Products/Release-iphoneos/NextMenu.app
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/NextMenu.app dist/Payload/
+          cd dist && zip -qry NextMenu-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NextMenu-unsigned
+          path: dist/NextMenu-unsigned.ipa
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 7
+          if-no-files-found: ignore

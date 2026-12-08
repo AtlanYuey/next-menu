@@ -50,6 +50,16 @@ enum MenuPrompt {
     weekday is one of monday…sunday; meal is breakfast, lunch or dinner; course is starter, main, dessert, side or other. Put short notes about unreadable parts in warnings (in Chinese). Set found_menu to false when there is no menu in the input.
     """
 
+    /// A short version for the small on-device model, whose context is a few thousand tokens.
+    static let compactInstructions = """
+    You read photos of a Spanish canteen's weekly menu and return it as structured data with Chinese translations.
+    - Columns are weekdays (LUNES…DOMINGO). COMIDA is lunch, CENA is dinner, DESAYUNO is breakfast.
+    - Primer plato/primero is starter, segundo is main, postre is dessert. "A o B" means two separate dishes.
+    - A meal marked closed or crossed out has served=false and no courses.
+    - es is the Spanish name in sentence case; zh is a short Simplified Chinese dish name, e.g. "Lentejas estofadas" → "炖小扁豆".
+    - date is YYYY-MM-DD when the menu prints it, else an empty string.
+    """
+
     static func userText(_ context: RecognitionContext, ocrText: String? = nil) -> String {
         var lines: [String] = []
         let calendar = Calendar.menu(timeZone: TimeZone(identifier: context.timeZone) ?? .current)
