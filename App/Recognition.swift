@@ -240,7 +240,7 @@ enum AppleEngine {
                     days += output.days
                     weekStart = weekStart ?? output.weekStart
                 }
-            } catch let error as LanguageModelSession.GenerationError {
+            } catch let error as LanguageModelError {
                 throw map(error)
             }
         }
@@ -272,10 +272,12 @@ enum AppleEngine {
         LanguageModelSession(model: model, tools: tools) { instructions }
     }
 
-    private static func map(_ error: LanguageModelSession.GenerationError) -> AIError {
+    private static func map(_ error: LanguageModelError) -> AIError {
         switch error {
         case .guardrailViolation, .refusal: .refused
-        case .exceededContextWindowSize: .unavailable("照片内容超出了模型能处理的长度")
+        case .contextSizeExceeded: .unavailable("照片内容超出了模型能处理的长度")
+        case .rateLimited: .unavailable("请求太频繁，稍后再试")
+        case .timeout: .timeout
         default: .unavailable(error.localizedDescription)
         }
     }
