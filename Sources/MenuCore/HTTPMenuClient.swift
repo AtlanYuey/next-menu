@@ -19,6 +19,56 @@ struct ModelInfo: Hashable, Sendable, Identifiable {
     var supportsImages: Bool?
 }
 
+extension ModelInfo {
+    /// Whether the model can read the photo itself, from the provider when it
+    /// says and otherwise from the name.
+    var seesImages: Bool { supportsImages ?? Self.looksVisual(id) }
+
+    /// Embeddings, speech, image generation and the like cannot do the job.
+    var isChatModel: Bool {
+        let id = id.lowercased()
+        let excluded = ["embed", "tts", "whisper", "transcribe", "audio", "realtime", "speech", "moderation", "rerank",
+                        "dall-e", "gpt-image", "imagen", "image-generation", "-image-", "veo", "sora", "seedream", "seedance",
+                        "wanx", "cogview", "cogvideo", "kolors", "flux", "stable-diffusion", "-ocr", "guard", "search"]
+        return !excluded.contains { id.contains($0) }
+    }
+
+    static func looksVisual(_ id: String) -> Bool {
+        let id = id.lowercased()
+        let markers = ["vision", "-vl", "vl-", "omni", "4o", "gpt-4.1", "gpt-5", "claude", "gemini", "gemma-3",
+                       "pixtral", "llava", "llama-4", "grok-4", "grok-2-vision", "kimi-k2.5", "kimi-latest", "doubao-seed",
+                       "step-1v", "step-1o", "step-3", "minimax-vl", "ernie-4.5-vl", "ernie-4.5-turbo-vl", "-ui-", "mistral-medium",
+                       "mistral-small", "qvq"]
+        if markers.contains(where: { id.contains($0) }) { return true }
+        // glm-4v, glm-4.5v, glm-4.6v-flash …; OpenAI o3, o4-mini …
+        let patterns = [#"glm-\d(\.\d+)?v"#, #"(^|/)o[34](-|$)"#]
+        return patterns.contains { id.range(of: $0, options: .regularExpression) != nil }
+    }
+
+    /// The order the picker shows. Anthropic lists newest first, which is
+    /// worth keeping; other lists come in no useful order and are sorted.
+    static func arranged(_ models: [ModelInfo], style: APIStyle) -> [ModelInfo] {
+        guard style != .anthropic else { return models }
+        return models.sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+    }
+
+    /// A first choice when the service has no model yet: the newest chat
+    /// model that can read the photo (any chat model for a text-only
+    /// service), passing over premium and experimental tiers where the
+    /// provider offers a plain one.
+    static func suggested(in models: [ModelInfo], style: APIStyle, needsImages: Bool) -> ModelInfo? {
+        let usable = models.filter { $0.isChatModel && (!needsImages || $0.seesImages) }
+        // Anthropic lists its newest model first.
+        if style == .anthropic { return usable.first ?? models.first }
+        let avoided = ["-pro", "preview", "experimental", "-exp", "deep-research", "thinking", "-max"]
+        let plain = usable.filter { model in !avoided.contains { model.id.lowercased().contains($0) } }
+        let newestFirst = { (list: [ModelInfo]) in
+            list.sorted { $0.id.localizedStandardCompare($1.id) == .orderedDescending }
+        }
+        return newestFirst(plain).first ?? newestFirst(usable).first ?? models.first
+    }
+}
+
 /// Talks to Anthropic and OpenAI-compatible endpoints. Keys stay on each
 /// request; nothing is cached, stored or followed through redirects.
 struct HTTPMenuClient: Sendable {
@@ -285,7 +335,7 @@ struct HTTPMenuClient: Sendable {
             result.append(ModelInfo(id: id, name: entry.display_name ?? id, supportsImages: images))
         }
         guard !result.isEmpty else { throw AIError.invalidResponse }
-        return result.sorted { $0.id < $1.id }
+        return result
     }
 
     // MARK: Transport

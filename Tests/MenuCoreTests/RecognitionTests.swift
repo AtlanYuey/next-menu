@@ -110,7 +110,8 @@ let modelAnswer = """
         }
         #expect(AIService(preset: .anthropic).isOfficialAnthropic)
         #expect(!AIService(preset: .deepSeek).supportsVision)
-        #expect(AIService(preset: .anthropic).model == "claude-opus-5-5")
+        #expect(AIService(preset: .anthropic).model.isEmpty)
+        #expect(ServiceCatalog.starter.services.map(\.preset) == [.appleOnDevice])
     }
 
     @Test func extraBodyIsChecked() {
@@ -136,6 +137,7 @@ let modelAnswer = """
 
     @Test func anthropicBodyUsesStructuredOutputs() throws {
         var service = AIService(preset: .anthropic)
+        service.model = "claude-opus-5-5"
         service.options.effort = .medium
         let body = try client.anthropicBody(service: service, request: request, structured: true, fallbacks: true)
         #expect(body["model"] as? String == "claude-opus-5-5")
@@ -210,5 +212,26 @@ let modelAnswer = """
         let gemini = #"{"data": [{"id": "models/gemini-3-flash"}, {"id": "models/gemini-3-flash"}]}"#
         #expect(try HTTPMenuClient.parseModels(Data(gemini.utf8), gemini: true).map(\.id) == ["gemini-3-flash"])
         #expect(HTTPMenuClient.errorMessage(Data(#"{"error": {"message": "invalid x-api-key"}}"#.utf8)) == "invalid x-api-key")
+    }
+
+    @Test func picksAModelFromTheList() {
+        func list(_ ids: [String]) -> [ModelInfo] { ids.map { ModelInfo(id: $0, name: $0, supportsImages: nil) } }
+        let openAI = list(["text-embedding-3-large", "gpt-5.2-pro", "gpt-4o", "gpt-5.2", "whisper-1", "gpt-5.2-mini", "dall-e-3", "o4-mini"])
+        #expect(ModelInfo.arranged(openAI, style: .openAI).first?.id == "dall-e-3")
+        #expect(ModelInfo.suggested(in: openAI, style: .openAI, needsImages: true)?.id == "o4-mini")
+        let qwen = list(["qwen-max", "qwen3-vl-plus", "qwen-vl-max", "qwen2.5-vl-72b-instruct", "text-embedding-v4"])
+        #expect(ModelInfo.suggested(in: qwen, style: .openAI, needsImages: true)?.id == "qwen3-vl-plus")
+        #expect(ModelInfo.suggested(in: list(["deepseek-chat", "deepseek-reasoner"]), style: .openAI, needsImages: false)?.id == "deepseek-reasoner")
+        let zhipu = list(["glm-4.6", "glm-4.5v", "glm-4.6v-flash", "cogview-4"])
+        #expect(ModelInfo.suggested(in: zhipu, style: .openAI, needsImages: true)?.id == "glm-4.6v-flash")
+        // Anthropic lists newest first and that order is kept.
+        let claude = [ModelInfo(id: "claude-opus-5-5", name: "Opus", supportsImages: true), ModelInfo(id: "claude-sonnet-5", name: "Sonnet", supportsImages: true)]
+        #expect(ModelInfo.arranged(claude, style: .anthropic) == claude)
+        #expect(ModelInfo.suggested(in: claude, style: .anthropic, needsImages: true)?.id == "claude-opus-5-5")
+        // A provider that says a model cannot see images is believed.
+        let said = [ModelInfo(id: "gpt-5", name: "gpt-5", supportsImages: false), ModelInfo(id: "b-model", name: "b", supportsImages: true)]
+        #expect(ModelInfo.suggested(in: said, style: .openAI, needsImages: true)?.id == "b-model")
+        #expect(!ModelInfo.looksVisual("qwen-turbo3"))
+        #expect(ModelInfo.looksVisual("openai/o3"))
     }
 }

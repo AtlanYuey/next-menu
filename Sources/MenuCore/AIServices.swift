@@ -131,18 +131,10 @@ enum ProviderPreset: String, Codable, Sendable, CaseIterable, Identifiable {
         }
     }
 
-    /// A model that works out of the box, when one is known to be stable.
-    var defaultModel: String {
-        switch self {
-        case .anthropic: "claude-opus-5-5"
-        default: ""
-        }
-    }
-
-    /// Shown as a hint; model names change often, so fetch the list instead.
+    /// Shown when the model list cannot be fetched; names change often.
     var modelHint: String {
         switch self {
-        case .anthropic, .customAnthropic: "claude-opus-5-5"
+        case .anthropic, .customAnthropic: "claude-…"
         case .openAI, .customOpenAI, .azureOpenAI: "带视觉能力的 GPT 模型"
         case .gemini: "gemini-…-flash / pro"
         case .openRouter: "厂商/模型，例如 anthropic/…"
@@ -243,7 +235,7 @@ struct AIService: Codable, Hashable, Sendable, Identifiable {
         self.name = preset.name
         self.preset = preset
         self.baseURL = preset.baseURL
-        self.model = preset.defaultModel
+        self.model = ""
         self.auth = preset.auth
         self.supportsVision = preset.supportsVision
     }
@@ -322,9 +314,10 @@ struct ServiceCatalog: Codable, Hashable, Sendable {
 
     var chain: [AIService] { services.filter(\.enabled) }
 
+    /// What a fresh install starts with: the free on-device model only.
     static var starter: ServiceCatalog {
         var catalog = ServiceCatalog()
-        catalog.services = [AIService(preset: .anthropic), AIService(preset: .appleOnDevice)]
+        catalog.services = [AIService(preset: .appleOnDevice)]
         return catalog
     }
 

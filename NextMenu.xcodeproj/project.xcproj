@@ -21,6 +21,7 @@
         { "path": "KeychainStore.swift", "target-membership": [ "NextMenu/compile-sources" ] },
         { "path": "NagScheduler.swift", "target-membership": [ "NextMenu/compile-sources" ] },
         { "path": "NextMenuApp.swift", "target-membership": [ "NextMenu/compile-sources" ] },
+        { "path": "ProviderIcon.swift", "target-membership": [ "NextMenu/compile-sources" ] },
         { "path": "Recognition.swift", "target-membership": [ "NextMenu/compile-sources" ] },
         { "path": "RootView.swift", "target-membership": [ "NextMenu/compile-sources" ] },
         { "path": "ScanView.swift", "target-membership": [ "NextMenu/compile-sources" ] },
@@ -42,6 +43,8 @@
       "path": "Resources",
       "children": [
         { "path": "Assets.xcassets", "target-membership": [ "NextMenu/resources" ] },
+        { "path": "ProviderIcons-LICENSE.txt", "target-membership": [ "NextMenu/resources" ] },
+        { "path": "ProviderIcons.xcassets", "target-membership": [ "NextMenu/resources" ] },
       ],
     }, {
       "kind": "group",

@@ -59,7 +59,10 @@ final class CloudSync {
         if let data = CloudKeys.encode(preferences), store.data(forKey: CloudKeys.preferences) != data {
             store.set(data, forKey: CloudKeys.preferences)
         }
-        if let data = CloudKeys.encode(catalog), store.data(forKey: CloudKeys.services) != data {
+        // A list nobody has edited yet is the built-in one; it is not worth
+        // sending, and it must not replace a list saved on another device.
+        if catalog.updatedAt > Date(timeIntervalSince1970: 0),
+           let data = CloudKeys.encode(catalog), store.data(forKey: CloudKeys.services) != data {
             store.set(data, forKey: CloudKeys.services)
         }
         store.synchronize()

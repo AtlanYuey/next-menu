@@ -70,7 +70,7 @@ import Testing
         let decoded = try MenuArchive.decode(data)
         #expect(decoded.weeks == [week.normalized()])
         #expect(decoded.preferences?.lockScreenOutside == .nextMeal)
-        #expect(decoded.services?.services.map(\.preset) == [.anthropic, .appleOnDevice])
+        #expect(decoded.services?.services.map(\.preset) == [.appleOnDevice])
         #expect(decoded.isFullBackup)
         #expect(!String(decoding: data, as: UTF8.self).lowercased().contains("\"apikey\""))
         #expect(MenuArchive(weeks: [sampleWeek()]).suggestedFileName(calendar: madrid) == "菜单 2026-12-07.nextmenu")
